@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 120" fill="none">
+  <defs>
+    <linearGradient id="tileBg" x1="12" y1="8" x2="116" y2="120" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1E3A6E"/>
+      <stop offset="55%" stop-color="#13264A"/>
+      <stop offset="100%" stop-color="#0B1730"/>
+    </linearGradient>
+    <linearGradient id="tileBevel" x1="64" y1="0" x2="64" y2="128" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.28"/>
+      <stop offset="35%" stop-color="#FFFFFF" stop-opacity="0.04"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.25"/>
+    </linearGradient>
+    <linearGradient id="whiteArrow" x1="30" y1="24" x2="96" y2="56" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#DCE6F5"/>
+    </linearGradient>
+    <linearGradient id="greenArrow" x1="32" y1="76" x2="96" y2="104" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#4ADE9F"/>
+      <stop offset="100%" stop-color="#1E9E6B"/>
+    </linearGradient>
+    <radialGradient id="centerSphere" cx="38%" cy="32%" r="65%">
+      <stop offset="0%" stop-color="#86EFCA"/>
+      <stop offset="45%" stop-color="#34C086"/>
+      <stop offset="100%" stop-color="#0F7650"/>
+    </radialGradient>
+    <filter id="depthShadow" x="-15%" y="-15%" width="135%" height="135%">
+      <feDropShadow dx="0" dy="4" stdDeviation="3.5" flood-color="#050B18" flood-opacity="0.45"/>
+    </filter>
+    <filter id="cardShadow" x="-10%" y="-10%" width="125%" height="130%">
+      <feDropShadow dx="0" dy="6" stdDeviation="6" flood-color="#0F172A" flood-opacity="0.18"/>
+    </filter>
+  </defs>
+
+  <!-- Icône 3D à gauche -->
+  <g transform="translate(8, 6) scale(0.84)" filter="url(#cardShadow)">
+    <rect x="6" y="6" width="116" height="116" rx="28" fill="url(#tileBg)"/>
+    <rect x="6.75" y="6.75" width="114.5" height="114.5" rx="27.25" stroke="url(#tileBevel)" stroke-width="1.5"/>
+    <g filter="url(#depthShadow)">
+      <path d="M 33 56 C 33 38, 48 26, 66 26 C 75 26, 83 29, 89 35"
+            stroke="url(#whiteArrow)" stroke-width="12" stroke-linecap="round"/>
+      <path d="M 93 25 L 98 44 C 98.5 46, 97 47.5, 95 47 L 76 42 C 74 41.5, 73.5 39, 75 37.5 L 89 23.5 C 90.5 22, 92.5 23, 93 25 Z"
+            fill="url(#whiteArrow)"/>
+      <path d="M 95 72 C 95 90, 80 102, 62 102 C 53 102, 45 99, 39 93"
+            stroke="url(#greenArrow)" stroke-width="12" stroke-linecap="round"/>
+      <path d="M 35 103 L 30 84 C 29.5 82, 31 80.5, 33 81 L 52 86 C 54 86.5, 54.5 89, 53 90.5 L 39 104.5 C 37.5 106, 35.5 105, 35 103 Z"
+            fill="url(#greenArrow)"/>
+      <circle cx="64" cy="64" r="12.5" fill="url(#centerSphere)"/>
+    </g>
+  </g>
+
+  <!-- Typographie Partage. -->
+  <text x="130" y="66"
+        font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif"
+        font-size="48" font-weight="800" fill="#112240" letter-spacing="-0.03em">
+    Partage<tspan fill="#2EB872">.</tspan>
+  </text>
+  <text x="132" y="92"
+        font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif"
+        font-size="14" font-weight="600" fill="#475569" letter-spacing="0.03em">
+    Dépenses partagées &amp; règlement
+  </text>
+</svg>

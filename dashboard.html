@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="color-scheme" content="light dark">
-    <title>Dépenses Partagées — Tableau de Bord</title>
+    <title>Partage. — Tableau de Bord</title>
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
     <style>
 :root {
@@ -123,19 +123,24 @@ body {
     color: var(--ink);
 }
 .brand-logo {
-    width: 38px;
-    height: 38px;
-    border-radius: 8px;
-    background: var(--brand);
-    color: var(--brand-ink);
-    display: grid;
-    place-items: center;
+    width: 42px;
+    height: 42px;
+    border-radius: 10px;
+    overflow: hidden;
+    flex-shrink: 0;
+    filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.18));
+}
+.brand-logo-3d {
+    width: 100%;
+    height: 100%;
+    display: block;
 }
 .brand-name {
-    font-size: 1.1rem;
-    font-weight: 700;
-    letter-spacing: -0.01em;
+    font-size: 1.15rem;
+    font-weight: 800;
+    letter-spacing: -0.02em;
 }
+.brand-name .dot { color: #2EB872; }
 .brand-tag {
     font-size: 0.75rem;
     color: var(--muted);
@@ -679,10 +684,10 @@ td.num {
     <nav class="navbar">
         <div class="nav-wrap">
             <a href="#" class="brand">
-                <div class="brand-logo"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg></div>
+                <div class="brand-logo"><svg class="brand-logo-3d" viewBox="0 0 128 128" fill="none" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="tileBg" x1="12" y1="8" x2="116" y2="120" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#1E3A6E"/><stop offset="55%" stop-color="#13264A"/><stop offset="100%" stop-color="#0B1730"/></linearGradient><linearGradient id="tileBevel" x1="64" y1="0" x2="64" y2="128" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#FFF" stop-opacity="0.28"/><stop offset="35%" stop-color="#FFF" stop-opacity="0.04"/><stop offset="100%" stop-color="#000" stop-opacity="0.25"/></linearGradient><linearGradient id="wA" x1="30" y1="24" x2="96" y2="56" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#FFF"/><stop offset="100%" stop-color="#DCE6F5"/></linearGradient><linearGradient id="gA" x1="32" y1="76" x2="96" y2="104" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#4ADE9F"/><stop offset="100%" stop-color="#1E9E6B"/></linearGradient><radialGradient id="cS" cx="38%" cy="32%" r="65%"><stop offset="0%" stop-color="#86EFCA"/><stop offset="45%" stop-color="#34C086"/><stop offset="100%" stop-color="#0F7650"/></radialGradient><filter id="ds" x="-15%" y="-15%" width="135%" height="135%"><feDropShadow dx="0" dy="3" stdDeviation="2.5" flood-color="#050B18" flood-opacity="0.5"/></filter></defs><rect x="6" y="6" width="116" height="116" rx="28" fill="url(#tileBg)"/><rect x="6.75" y="6.75" width="114.5" height="114.5" rx="27.25" stroke="url(#tileBevel)" stroke-width="1.5"/><g filter="url(#ds)"><path d="M33 56C33 38 48 26 66 26C75 26 83 29 89 35" stroke="url(#wA)" stroke-width="12" stroke-linecap="round"/><path d="M93 25L98 44C98.5 46 97 47.5 95 47L76 42C74 41.5 73.5 39 75 37.5L89 23.5C90.5 22 92.5 23 93 25Z" fill="url(#wA)"/><path d="M95 72C95 90 80 102 62 102C53 102 45 99 39 93" stroke="url(#gA)" stroke-width="12" stroke-linecap="round"/><path d="M35 103L30 84C29.5 82 31 80.5 33 81L52 86C54 86.5 54.5 89 53 90.5L39 104.5C37.5 106 35.5 105 35 103Z" fill="url(#gA)"/><circle cx="64" cy="64" r="12.5" fill="url(#cS)"/></g></svg></div>
                 <div>
-                    <div class="brand-name">Dépenses Partagées</div>
-                    <div class="brand-tag">Tableau de Bord Multi-Groupes • 28/11/2026 à 13:41</div>
+                    <div class="brand-name">Partage<span class="dot">.</span></div>
+                    <div class="brand-tag">Dépenses partagées &amp; règlement • 30/11/2026 à 18:49</div>
                 </div>
             </a>
             <div class="nav-tools">
