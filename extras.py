@@ -49,7 +49,15 @@ def dessiner_barre(valeur: int, valeur_max: int, largeur_max: int = 20) -> str:
 def afficher_statistiques(groupe: Groupe) -> None:
     """F13 : Affiche les statistiques détaillées avec graphiques en barres texte.
 
-    Les statistiques portent sur TOUTES les dépenses (soldées ou non).
+    Conservation des anciens membres dans l'historique :
+        Conformément à la règle R5, un membre ne peut être supprimé qu'une fois
+        toutes ses dépenses soldées. Toutefois, les statistiques portant sur
+        l'intégralité de l'historique financier du groupe (dépenses soldées
+        incluses), les anciens membres apparaissent dans la répartition
+        « par membre » avec les sommes qu'ils ont engagées à l'époque. Cela
+        garantit l'intégrité comptable des totaux (la somme des parts et des
+        montants payés reste égale à 100 % du total global).
+
     Affiche :
       - Par membre : montant payé (avancé), % du total, et part due
       - Total par catégorie (montant + % du total global)
@@ -88,10 +96,9 @@ def afficher_statistiques(groupe: Groupe) -> None:
         total_par_mois[d.date[:7]] += d.montant
 
     def pct_str(montant: int) -> str:
-        """Calcule le pourcentage du total avec 1 décimale (sans float)."""
         if total_general <= 0:
-            return "  0.0%"
-        dixieme = (montant * 1000) // total_general
+            return "0.0%"
+        dixieme = (montant * 1000 + total_general // 2) // total_general
         return f"{dixieme // 10}.{dixieme % 10}%"
 
     print("\n" + "=" * 78)
@@ -103,11 +110,19 @@ def afficher_statistiques(groupe: Groupe) -> None:
     # Affichage par membre
     print("\n  ── TOTAL PAR MEMBRE (payé = avancé ; dû = part de chaque dépense) ──")
     max_m = max(total_par_membre.values(), default=0)
+    a_anciens_membres = False
     for nom, m in sorted(total_par_membre.items(), key=lambda x: (-x[1], x[0].casefold())):
         barre = dessiner_barre(m, max_m, 20)
         du = du_par_membre.get(nom, 0)
+        est_ancien = trouver_membre(groupe, nom) is None
+        if est_ancien:
+            a_anciens_membres = True
+        suffixe = "  (ancien membre)" if est_ancien else ""
         print(f"  {nom:<12} payé {format_montant(m):>12} ({pct_str(m):>6})  "
-              f"dû {format_montant(du):>12}  {barre}")
+              f"dû {format_montant(du):>12}  {barre}{suffixe}")
+    if a_anciens_membres:
+        print("  Note : les anciens membres retirés après règlement restent affichés "
+              "pour conserver l'intégrité des totaux (100 %).")
 
     # Affichage par catégorie
     print("\n  ── TOTAL PAR CATÉGORIE ────────────────────────────────────")

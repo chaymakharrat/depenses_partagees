@@ -44,7 +44,7 @@ class Membre:
 
     L'égalité et le hachage sont insensibles à la casse ('ali' == 'Ali').
     """
-    nom: str
+    nom: str  # → génère __init__(self, nom)
 
     def __post_init__(self) -> None:
         self.nom = self.nom.strip()
@@ -58,6 +58,7 @@ class Membre:
     def __eq__(self, other: object) -> bool:
         if isinstance(other, Membre):
             return self.nom.casefold() == other.nom.casefold()
+        #> casefold() est une méthode de chaîne qui met le texte en minuscules de façon agressive
         if isinstance(other, str):
             return self.nom.casefold() == other.casefold()
         return False
@@ -89,7 +90,7 @@ class Depense:
     id: int
     date: str
     montant: int
-    payeur: Membre
+    payeur: Membre 
     beneficiaires: list[Membre]
     categorie: str = "Général"
     description: str = ""
@@ -97,6 +98,7 @@ class Depense:
 
     def __post_init__(self) -> None:
         # Normalisation : accepte str en entrée pour faciliter les tests
+        #*est-ce que le payeur est du texte ? » Si oui, la ligne suivante le transforme en objet Membre
         if isinstance(self.payeur, str):
             self.payeur = Membre(self.payeur)
         self.beneficiaires = [
@@ -120,6 +122,7 @@ class Groupe:
     diagramme de classes du cahier des charges.
     """
     nom: str
+    #! crée une nouvelle liste vide pour chaque groupe
     membres: list[Membre] = field(default_factory=list)
     depenses: list[Depense] = field(default_factory=list)
     prochain_id: int = 1
@@ -283,9 +286,8 @@ def repartir_depense(montant: int, beneficiaires: list[str | Membre]) -> dict[st
 # ==============================================================================
 # CALCUL DES SOLDES
 # ==============================================================================
-
 def calculer_soldes(groupe: Groupe, inclure_soldees: bool = False) -> dict[str, int]:
-    """F10 : Calcule le solde de chaque membre en millimes.
+    """F11 : Calcule le solde de chaque membre en millimes.
 
     Solde = total payé par le membre − total dû par le membre.
     Un solde positif signifie que le membre est créditeur (on lui doit de l'argent).
@@ -296,6 +298,7 @@ def calculer_soldes(groupe: Groupe, inclure_soldees: bool = False) -> dict[str, 
     inclure_soldees=True calcule le solde sur tout l'historique.
     Les soldes sont recalculés à la demande ; ils ne sont jamais stockés.
     """
+    #* SoldesDict==c'est un dictionnaire personnalisé (qui hérite de dict) permettant de chercher un membre sans tenir compte des majuscules/minuscules
     soldes = SoldesDict({m.nom: 0 for m in groupe.membres})
 
     for depense in groupe.depenses:
@@ -389,6 +392,8 @@ def valider_nom_membre(groupe: Groupe, nom: str) -> str:
     nettoye = nom.strip()
     if not nettoye:
         raise ValueError("Le nom du membre ne peut pas être vide.")
+    if nettoye.isdigit():
+        raise ValueError("Le nom ne peut pas être un nombre.")
     if trouver_membre(groupe, nettoye) is not None:
         raise ValueError(f"Le membre '{nettoye}' existe déjà (la casse est ignorée).")
     return nettoye
@@ -397,7 +402,7 @@ def valider_nom_membre(groupe: Groupe, nom: str) -> str:
 def verifier_suppression_membre(groupe: Groupe, nom: str | Membre) -> Membre:
     """R5 : Un membre présent dans une dépense non soldée ne peut pas être supprimé.
 
-    Conforme au cahier des charges : on regarde le champ `soldee` des dépenses.
+     on regarde le champ `soldee` des dépenses.
     Si le membre est payeur OU bénéficiaire d'au moins une dépense dont
     soldee == False, la suppression est refusée. Il faut d'abord régler les
     virements (marquer_soldees), après quoi le membre peut être retiré.
@@ -426,10 +431,8 @@ def verifier_suppression_membre(groupe: Groupe, nom: str | Membre) -> Membre:
 # ==============================================================================
 
 def creer_groupe(nom: str) -> Groupe:
-    """F1 : Crée un nouveau groupe vide."""
-    if not isinstance(nom, str) or not nom.strip():
-        raise ValueError("Le nom du groupe ne peut pas être vide.")
-    return Groupe(nom=nom.strip(), membres=[], depenses=[], prochain_id=1)
+    """F1 : Crée un nouveau groupe vide (nom mis en forme automatiquement)."""
+    return Groupe(nom=normaliser_nom_groupe(nom), membres=[], depenses=[], prochain_id=1)
 
 
 def ajouter_membre(groupe: Groupe, nom: str | Membre) -> Membre:
@@ -512,6 +515,10 @@ def modifier_depense(
     dep = next((d for d in groupe.depenses if d.id == depense_id), None)
     if not dep:
         raise ValueError(f"Dépense #{depense_id} introuvable.")
+    if dep.soldee:
+        raise ValueError(
+            f"La dépense #{depense_id} est déjà soldée : elle ne peut plus être modifiée."
+        )
 
     new_date = valider_date(date) if date is not None else dep.date
 
@@ -727,3 +734,22 @@ def lister_groupes_disponibles(dossier: str = "groupes") -> list[tuple[str, str]
             except Exception:
                 continue
     return sorted(resultats, key=lambda x: x[0].casefold())
+def normaliser_nom_groupe(nom: str) -> str:
+    """Met le nom en forme : 1re lettre majuscule, le reste en minuscules."""
+    if not isinstance(nom, str) or not nom.strip():
+        raise ValueError("Le nom du groupe ne peut pas être vide.")
+    return nom.strip().capitalize()
+
+def groupe_existe(nom: str, dossier: str = "groupes", ignorer: str | None = None) -> bool:
+    """Vrai si un groupe de ce nom (casse ignorée) est déjà enregistré.
+
+    `ignorer` : nom du groupe actuel, pour autoriser un renommage qui ne change
+    que la casse (ex. 'colocation' -> 'Colocation').
+    """
+    cible = nom.strip().casefold()
+    if ignorer is not None and cible == ignorer.strip().casefold():
+        return False
+    for nom_g, _ in lister_groupes_disponibles(dossier):
+        if nom_g.casefold() == cible:
+            return True
+    return os.path.exists(nom_fichier_groupe(nom, dossier))

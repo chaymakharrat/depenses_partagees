@@ -6,7 +6,7 @@
     "nouha",
     "nedra"
   ],
-  "prochain_id": 7,
+  "prochain_id": 8,
   "depenses": [
     {
       "id": 1,
@@ -70,7 +70,7 @@
     {
       "id": 5,
       "date": "2026-11-12",
-      "montant": 40000,
+      "montant": 80000,
       "payeur": "salima",
       "beneficiaires": [
         "nouha",
@@ -78,21 +78,6 @@
       ],
       "categorie": "Loisirs",
       "description": "Billets de spectacle",
-      "soldee": false
-    },
-    {
-      "id": 6,
-      "date": "2026-11-20",
-      "montant": 36000,
-      "payeur": "nedra",
-      "beneficiaires": [
-        "amina",
-        "salima",
-        "nouha",
-        "nedra"
-      ],
-      "categorie": "Courses",
-      "description": "Pâtisserie et petit déjeuner",
       "soldee": false
     }
   ]

@@ -37,6 +37,8 @@ from noyau import (
     supprimer_membre,
     trier_depenses,
     verifier_soldes,
+    groupe_existe,
+    normaliser_nom_groupe,
 )
 from extras import (
     afficher_bilan,
@@ -104,6 +106,81 @@ def dialogue_supprimer_membre(groupe: Groupe) -> None:
     print(f"  ✔ Membre '{supprime.nom}' supprimé du groupe '{groupe.nom}'.")
 
 
+def _afficher_liste_membres_numerotee(membres: list[str]) -> None:
+    """Affiche les membres numérotés à partir de 1."""
+    liste = "   ".join(f"{i}. {nom}" for i, nom in enumerate(membres, 1))
+    print(f"  Membres disponibles : {liste}")
+
+
+def _resoudre_membre_saisie(membres: list[str], entree: str) -> str:
+    """Convertit un numéro (1..n) en nom de membre, ou conserve le nom saisi."""
+    texte = entree.strip()
+    if texte.isdigit():
+        idx = int(texte)
+        if 1 <= idx <= len(membres):
+            return membres[idx - 1]
+        raise ValueError(
+            f"Numéro de membre invalide : '{texte}' (choisissez entre 1 et {len(membres)})."
+        )
+    return texte
+
+
+def _choisir_payeur(membres: list[str], defaut: str | None = None) -> str | None:
+    """Demande le payeur via numéro (ou nom). Retourne None si Entrée avec defaut."""
+    if defaut is None:
+        rep = input("  Numéro du payeur (ou nom) : ").strip()
+        if not rep:
+            raise ValueError("Le payeur ne peut pas être vide.")
+        return _resoudre_membre_saisie(membres, rep)
+    rep = input(f"  Payeur [{defaut}] (numéro/nom) : ").strip()
+    return _resoudre_membre_saisie(membres, rep) if rep else None
+
+
+def _choisir_beneficiaires(membres: list[str], label_defaut: str = "tous") -> list[str] | None:
+    """Demande les bénéficiaires par numéros séparés par virgule (Entrée = défaut)."""
+    rep = input(f"  Bénéficiaires (numéros séparés par virgule) [défaut : {label_defaut}] : ").strip()
+    if not rep:
+        return None
+    elements = [e.strip() for e in rep.split(",") if e.strip()]
+    if not elements:
+        return None
+    return [_resoudre_membre_saisie(membres, e) for e in elements]
+
+
+def _choisir_categorie(groupe: Groupe, defaut: str = "Général", garder_si_vide: bool = False) -> str | None:
+    """Propose les catégories existantes du groupe par numéro ou laisse en saisir une nouvelle."""
+    categories: list[str] = []
+    vus: set[str] = set()
+    for d in groupe.depenses:
+        c = d.categorie.strip() or "Général"
+        if c.casefold() not in vus:
+            vus.add(c.casefold())
+            categories.append(c)
+    categories.sort(key=str.casefold)
+
+    if categories:
+        liste = "   ".join(f"{i}. {c}" for i, c in enumerate(categories, 1))
+        print(f"  Catégories existantes : {liste}")
+        rep = input(
+            f"  Catégorie (numéro, nouvelle saisie, ou Entrée = {defaut}) : "
+        ).strip()
+        if not rep:
+            return None if garder_si_vide else defaut
+        if rep.isdigit():
+            idx = int(rep)
+            if 1 <= idx <= len(categories):
+                return categories[idx - 1]
+            raise ValueError(
+                f"Numéro de catégorie invalide : '{rep}' (choisissez entre 1 et {len(categories)})."
+            )
+        return rep
+
+    rep = input(f"  Catégorie [défaut : {defaut}] : ").strip()
+    if not rep:
+        return None if garder_si_vide else defaut
+    return rep
+
+
 def dialogue_ajouter_depense(groupe: Groupe) -> None:
     """Dialogue pour saisir et enregistrer une dépense."""
     print(f"\n  [Groupe : {groupe.nom}] Nouvelle dépense")
@@ -111,16 +188,15 @@ def dialogue_ajouter_depense(groupe: Groupe) -> None:
         print(f"  Ajoutez d'abord des membres au groupe '{groupe.nom}' avant d'enregistrer une dépense.")
         return
 
-    print(f"  Membres disponibles : {', '.join(lister_membres(groupe))}")
+    membres = lister_membres(groupe)
     date_def = datetime.now().strftime("%Y-%m-%d")
     date_s   = input(f"  Date AAAA-MM-JJ [défaut : {date_def}] : ").strip() or date_def
     montant_s = input("  Montant en TND (ex: 12.5 ou 12,500) : ").strip()
-    payeur    = input("  Nom du payeur : ").strip()
 
-    benef_s = input("  Bénéficiaires (virgule) [défaut : tous] : ").strip()
-    beneficiaires = [b.strip() for b in benef_s.split(",") if b.strip()] if benef_s else None
-
-    categorie   = input("  Catégorie [défaut : Général] : ").strip() or "Général"
+    _afficher_liste_membres_numerotee(membres)
+    payeur = _choisir_payeur(membres)
+    beneficiaires = _choisir_beneficiaires(membres, label_defaut="tous")
+    categorie = _choisir_categorie(groupe, defaut="Général")
     description = input("  Description : ").strip()
 
     dep = ajouter_depense(groupe, date_s, montant_s, payeur,
@@ -130,31 +206,37 @@ def dialogue_ajouter_depense(groupe: Groupe) -> None:
 
 
 def dialogue_modifier_depense(groupe: Groupe) -> None:
-    """Dialogue pour modifier une dépense existante."""
+    """Dialogue pour modifier une dépense NON soldée."""
     print(f"\n  [Groupe : {groupe.nom}] Modifier une dépense")
-    if not groupe.depenses:
-        print(f"  Aucune dépense à modifier dans le groupe '{groupe.nom}'.")
+
+    modifiables = [d for d in groupe.depenses if not d.soldee]
+    if not modifiables:
+        print(f"  Aucune dépense modifiable dans le groupe '{groupe.nom}' "
+              f"(les dépenses soldées ne peuvent plus être modifiées).")
         return
-    afficher_tableau_depenses(groupe.depenses, groupe.nom)
+
+    afficher_tableau_depenses(modifiables, groupe.nom)
     try:
         dep_id = int(input("  ID de la dépense à modifier : ").strip())
     except ValueError:
         print("  ID invalide.")
         return
 
-    dep = next((d for d in groupe.depenses if d.id == dep_id), None)
+    dep = next((d for d in modifiables if d.id == dep_id), None)
     if not dep:
-        print(f"  Dépense #{dep_id} introuvable dans le groupe '{groupe.nom}'.")
+        print(f"  Dépense #{dep_id} introuvable parmi les dépenses modifiables.")
         return
 
+    membres = lister_membres(groupe)
     print("  (Laisser vide = conserver la valeur actuelle)")
     new_date     = input(f"  Date [{dep.date}] : ").strip() or None
     new_montant  = input(f"  Montant [{format_montant(dep.montant)}] : ").strip() or None
-    new_payeur   = input(f"  Payeur [{dep.payeur.nom}] : ").strip() or None
+
+    _afficher_liste_membres_numerotee(membres)
+    new_payeur   = _choisir_payeur(membres, defaut=dep.payeur.nom)
     benef_act    = ", ".join(b.nom for b in dep.beneficiaires)
-    benef_s      = input(f"  Bénéficiaires [{benef_act}] : ").strip()
-    new_benefs   = [b.strip() for b in benef_s.split(",") if b.strip()] if benef_s else None
-    new_cat      = input(f"  Catégorie [{dep.categorie}] : ").strip() or None
+    new_benefs   = _choisir_beneficiaires(membres, label_defaut=benef_act)
+    new_cat      = _choisir_categorie(groupe, defaut=dep.categorie, garder_si_vide=True)
     new_desc     = input(f"  Description [{dep.description}] : ").strip() or None
 
     dep = modifier_depense(groupe, dep_id, new_date, new_montant,
@@ -248,14 +330,18 @@ def dialogue_exporter(groupe: Groupe) -> None:
 
 def dialogue_creer_groupe(groupe_actuel: Groupe) -> Groupe:
     """Dialogue pour créer un nouveau groupe vide (F1)."""
-    # Sauvegarde automatique du groupe courant dans son fichier
     dossier_groupes = os.path.join(REPERTOIRE_COURANT, "groupes")
     os.makedirs(dossier_groupes, exist_ok=True)
     sauvegarder_groupe(groupe_actuel, nom_fichier_groupe(groupe_actuel.nom, dossier_groupes))
 
     nom = input("  Nom du nouveau groupe (ex: Colocation, Voyage...) : ").strip()
-    nouveau_groupe = creer_groupe(nom)
-    # Sauvegarde dans le dossier groupes ET dans groupe.json (fichier actif)
+    nouveau_groupe = creer_groupe(nom)   # 1re lettre majuscule, le reste en minuscules
+
+    if groupe_existe(nouveau_groupe.nom, dossier_groupes):
+        raise ValueError(
+            f"Un groupe nommé '{nouveau_groupe.nom}' existe déjà (la casse est ignorée)."
+        )
+
     sauvegarder_groupe(nouveau_groupe, nom_fichier_groupe(nouveau_groupe.nom, dossier_groupes))
     sauvegarder_groupe(nouveau_groupe, FICHIER_JSON)
     print(f"  ✔ Nouveau groupe '{nouveau_groupe.nom}' créé et actif.")
@@ -301,18 +387,21 @@ def dialogue_changer_groupe(groupe_actuel: Groupe) -> Groupe:
 
 
 def dialogue_renommer_groupe(groupe: Groupe) -> None:
-    """Dialogue pour renommer le groupe actuel."""
+    """Dialogue pour renommer le groupe actuel (nom unique, mis en forme)."""
     dossier_groupes = os.path.join(REPERTOIRE_COURANT, "groupes")
     os.makedirs(dossier_groupes, exist_ok=True)
     ancien_fichier = nom_fichier_groupe(groupe.nom, dossier_groupes)
 
-    nom = input(f"  Nouveau nom pour '{groupe.nom}' : ").strip()
-    if not nom:
-        raise ValueError("Le nom ne peut pas être vide.")
+    nom = normaliser_nom_groupe(input(f"  Nouveau nom pour '{groupe.nom}' : "))
+
+    if groupe_existe(nom, dossier_groupes, ignorer=groupe.nom):
+        raise ValueError(f"Un groupe nommé '{nom}' existe déjà (la casse est ignorée).")
+
     groupe.nom = nom
     sauvegarder_groupe(groupe, FICHIER_JSON)
-    sauvegarder_groupe(groupe, nom_fichier_groupe(groupe.nom, dossier_groupes))
-    if os.path.exists(ancien_fichier) and ancien_fichier != nom_fichier_groupe(groupe.nom, dossier_groupes):
+    nouveau_fichier = nom_fichier_groupe(groupe.nom, dossier_groupes)
+    sauvegarder_groupe(groupe, nouveau_fichier)
+    if os.path.exists(ancien_fichier) and ancien_fichier != nouveau_fichier:
         try:
             os.remove(ancien_fichier)
         except OSError:
