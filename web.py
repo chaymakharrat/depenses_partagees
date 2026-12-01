@@ -1130,6 +1130,8 @@ def generer_dashboard_html(groupe_ou_liste, nom_groupe_actif: str = "", dossier_
         paye_membre = {m.nom: 0 for m in g.membres}
         du_membre = {m.nom: 0 for m in g.membres}
         for d in g.depenses:
+            if d.soldee:          # ← à ajouter
+                continue  
             m_p = trouver_membre(g, d.payeur)
             nom_p = m_p.nom if m_p else d.payeur.nom
             paye_membre[nom_p] = paye_membre.get(nom_p, 0) + d.montant
