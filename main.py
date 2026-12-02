@@ -16,6 +16,7 @@ Lancement :
 
 import os
 from datetime import datetime
+from noyau import valider_date, parse_montant, valider_montant
 
 from noyau import (
     Groupe,
@@ -63,19 +64,32 @@ def afficher_tableau_depenses(depenses: list, nom_groupe: str = "") -> None:
     if not depenses:
         print(f"\n  Aucune dépense trouvée{contexte}.")
         return
-    sep = "-" * 100
-    print(f"\n  DÉPENSES{contexte}")
-    print(sep)
-    print(f"  {'ID':<4} {'Date':<12} {'Montant':>13} {'Payeur':<13} "
-          f"{'Catégorie':<13} {'Bénéficiaires':<18} Description")
-    print(sep)
+
+    lignes_prep = []
     for d in depenses:
         benefs = ", ".join(b.nom for b in d.beneficiaires)
-        if len(benefs) > 18:
-            benefs = benefs[:15] + "..."
         marque = " [soldée]" if d.soldee else ""
+        desc = f"{d.description}{marque}"
+        lignes_prep.append((d, benefs, desc))
+
+    w_payeur = max(13, *(len(d.payeur.nom) for d, _, _ in lignes_prep))
+    w_cat    = max(13, *(len(d.categorie) for d, _, _ in lignes_prep))
+    w_benefs = max(18, *(len(benefs) for _, benefs, _ in lignes_prep))
+    w_desc   = max(len("Description"), *(len(desc) for _, _, desc in lignes_prep))
+
+    entete = (f"  {'ID':<4} {'Date':<12} {'Montant':>13} {'Payeur':<{w_payeur}} "
+              f"{'Catégorie':<{w_cat}} {'Bénéficiaires':<{w_benefs}} Description")
+    largeur_totale = max(100, len(entete) - len("Description") + w_desc)
+    sep = "-" * largeur_totale
+
+    print(f"\n  DÉPENSES{contexte}")
+    print(sep)
+    print(entete)
+    print(sep)
+    for d, benefs, desc in lignes_prep:
         print(f"  #{d.id:<3} {d.date:<12} {format_montant(d.montant):>13} "
-              f"{d.payeur.nom:<13} {d.categorie:<13} {benefs:<18} {d.description}{marque}")
+              f"{d.payeur.nom:<{w_payeur}} {d.categorie:<{w_cat}} "
+              f"{benefs:<{w_benefs}} {desc}")
     print(sep)
 
 
@@ -147,12 +161,17 @@ def _choisir_beneficiaires(membres: list[str], label_defaut: str = "tous") -> li
     return [_resoudre_membre_saisie(membres, e) for e in elements]
 
 
-def _choisir_categorie(groupe: Groupe, defaut: str = "Général", garder_si_vide: bool = False) -> str | None:
-    """Propose les catégories existantes du groupe par numéro ou laisse en saisir une nouvelle."""
+def _choisir_categorie(
+    groupe: Groupe,
+    defaut: str = "Général",
+    garder_si_vide: bool = False,
+    est_filtre: bool = False,
+) -> str | None:
+    """Propose les catégories existantes du groupe par numéro ou laisse saisir un nom."""
     categories: list[str] = []
     vus: set[str] = set()
     for d in groupe.depenses:
-        c = d.categorie.strip() or "Général"
+        c = d.categorie.strip().capitalize() or "Général"
         if c.casefold() not in vus:
             vus.add(c.casefold())
             categories.append(c)
@@ -161,11 +180,13 @@ def _choisir_categorie(groupe: Groupe, defaut: str = "Général", garder_si_vide
     if categories:
         liste = "   ".join(f"{i}. {c}" for i, c in enumerate(categories, 1))
         print(f"  Catégories existantes : {liste}")
-        rep = input(
-            f"  Catégorie (numéro, nouvelle saisie, ou Entrée = {defaut}) : "
-        ).strip()
+        if est_filtre:
+            invite = "  Catégorie (numéro, nom, ou Entrée = pas de filtre) : "
+        else:
+            invite = f"  Catégorie (numéro, nouvelle saisie, ou Entrée = {defaut}) : "
+        rep = input(invite).strip()
         if not rep:
-            return None if garder_si_vide else defaut
+            return None if (garder_si_vide or est_filtre) else defaut
         if rep.isdigit():
             idx = int(rep)
             if 1 <= idx <= len(categories):
@@ -175,11 +196,59 @@ def _choisir_categorie(groupe: Groupe, defaut: str = "Général", garder_si_vide
             )
         return rep
 
-    rep = input(f"  Catégorie [défaut : {defaut}] : ").strip()
+    invite = "  Catégorie (Entrée = pas de filtre) : " if est_filtre else f"  Catégorie [défaut : {defaut}] : "
+    rep = input(invite).strip()
     if not rep:
-        return None if garder_si_vide else defaut
+        return None if (garder_si_vide or est_filtre) else defaut
     return rep
 
+
+def _choisir_membre_filtre(groupe: Groupe) -> str | None:
+    """Propose les membres (actifs et historiques) par numéro ou nom (Entrée = pas de filtre)."""
+    membres: list[str] = []
+    vus: set[str] = set()
+    for nom in lister_membres(groupe):
+        if nom.casefold() not in vus:
+            vus.add(nom.casefold())
+            membres.append(nom)
+    for d in groupe.depenses:
+        for personne in [d.payeur, *d.beneficiaires]:
+            nom = personne.nom.strip()
+            if nom and nom.casefold() not in vus:
+                vus.add(nom.casefold())
+                membres.append(nom)
+
+    if membres:
+        _afficher_liste_membres_numerotee(membres)
+        rep = input("  Membre (numéro, nom, ou Entrée = pas de filtre) : ").strip()
+        if not rep:
+            return None
+        return _resoudre_membre_saisie(membres, rep)
+
+    return input("  Membre (payeur ou bénéficiaire) : ").strip() or None
+
+def _saisir_date(defaut: str) -> str:
+    """Redemande la date jusqu'à ce qu'elle soit valide."""
+    while True:
+        rep = input(f"  Date AAAA-MM-JJ [défaut : {defaut}] : ").strip() or defaut
+        try:
+            return valider_date(rep)
+        except ValueError as e:
+            print(f"  [!] {e}")
+
+
+def _saisir_montant(defaut: str | None = None) -> str:
+    """Redemande le montant jusqu'à ce qu'il soit valide (Entrée = défaut si fourni)."""
+    while True:
+        if defaut:
+            rep = input(f"  Montant en TND [défaut : {defaut}] : ").strip() or defaut
+        else:
+            rep = input("  Montant en TND (ex: 12.5 ou 12,500) : ").strip()
+        try:
+            valider_montant(parse_montant(rep))
+            return rep
+        except ValueError as e:
+            print(f"  [!] {e}")
 
 def dialogue_ajouter_depense(groupe: Groupe) -> None:
     """Dialogue pour saisir et enregistrer une dépense."""
@@ -190,8 +259,8 @@ def dialogue_ajouter_depense(groupe: Groupe) -> None:
 
     membres = lister_membres(groupe)
     date_def = datetime.now().strftime("%Y-%m-%d")
-    date_s   = input(f"  Date AAAA-MM-JJ [défaut : {date_def}] : ").strip() or date_def
-    montant_s = input("  Montant en TND (ex: 12.5 ou 12,500) : ").strip()
+    date_s    = _saisir_date(date_def)
+    montant_s = _saisir_montant()
 
     _afficher_liste_membres_numerotee(membres)
     payeur = _choisir_payeur(membres)
@@ -229,12 +298,14 @@ def dialogue_modifier_depense(groupe: Groupe) -> None:
 
     membres = lister_membres(groupe)
     print("  (Laisser vide = conserver la valeur actuelle)")
-    new_date     = input(f"  Date [{dep.date}] : ").strip() or None
-    new_montant  = input(f"  Montant [{format_montant(dep.montant)}] : ").strip() or None
+    new_date = _saisir_date(dep.date)
+    montant_actuel = f"{dep.montant // 1000},{dep.montant % 1000:03d}"   # ex: "12,500"
+    new_montant    = _saisir_montant(montant_actuel)
 
     _afficher_liste_membres_numerotee(membres)
     new_payeur   = _choisir_payeur(membres, defaut=dep.payeur.nom)
-    benef_act    = ", ".join(b.nom for b in dep.beneficiaires)
+    numeros      = {nom.casefold(): i for i, nom in enumerate(membres, 1)}
+    benef_act    = ", ".join(f"{numeros.get(b.nom.casefold(), '?')}. {b.nom}" for b in dep.beneficiaires)
     new_benefs   = _choisir_beneficiaires(membres, label_defaut=benef_act)
     new_cat      = _choisir_categorie(groupe, defaut=dep.categorie, garder_si_vide=True)
     new_desc     = input(f"  Description [{dep.description}] : ").strip() or None
@@ -262,6 +333,16 @@ def dialogue_supprimer_depense(groupe: Groupe) -> None:
     print(f"  ✔ Dépense #{dep.id} ({format_montant(dep.montant)}) supprimée du groupe '{groupe.nom}'.")
 
 
+def _saisir_date_filtre(libelle: str) -> str | None:
+    """Date optionnelle pour le filtre (les dates futures sont acceptées)."""
+    while True:
+        rep = input(f"  {libelle} AAAA-MM-JJ : ").strip()
+        if not rep:
+            return None
+        try:
+            return datetime.strptime(rep, "%Y-%m-%d").strftime("%Y-%m-%d")
+        except ValueError:
+            print("  [!] Date invalide. Format attendu : AAAA-MM-JJ (ex: 2026-11-01).")
 def dialogue_lister_depenses(groupe: Groupe) -> None:
     """Dialogue pour lister, filtrer et trier les dépenses."""
     if not groupe.depenses:
@@ -270,10 +351,13 @@ def dialogue_lister_depenses(groupe: Groupe) -> None:
 
     # --- Filtrage (fermeture / closure) ---
     print(f"\n  [Groupe : {groupe.nom}] Filtrer les dépenses (laisser vide = pas de filtre) :")
-    cat   = input("  Catégorie : ").strip() or None
-    mem   = input("  Membre (payeur ou bénéficiaire) : ").strip() or None
-    debut = input("  Date de début AAAA-MM-JJ : ").strip() or None
-    fin   = input("  Date de fin   AAAA-MM-JJ : ").strip() or None
+    cat   = _choisir_categorie(groupe, garder_si_vide=True, est_filtre=True)
+    mem   = _choisir_membre_filtre(groupe)
+    debut = _saisir_date_filtre("Date de début")
+    fin   = _saisir_date_filtre("Date de fin  ")
+    if debut and fin and debut > fin:
+        print("  [!] La date de début doit être avant la date de fin.")
+        return
 
     filtre_fn = creer_filtre(categorie=cat, membre=mem, date_debut=debut, date_fin=fin)
     depenses_filtrees = filtrer_depenses(groupe.depenses, filtre_fn)

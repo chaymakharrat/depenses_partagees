@@ -343,16 +343,23 @@ def marquer_soldees(groupe: Groupe) -> int:
 # ==============================================================================
 
 def valider_date(date_str: str) -> str:
-    """R1 : Vérifie le format AAAA-MM-JJ avec datetime.strptime()."""
+    """R1 : Vérifie le format AAAA-MM-JJ et refuse les dates futures."""
     if not isinstance(date_str, str):
         raise ValueError("La date doit être une chaîne de caractères.")
     nettoye = date_str.strip()
     try:
-        return datetime.strptime(nettoye, "%Y-%m-%d").strftime("%Y-%m-%d")
+        d = datetime.strptime(nettoye, "%Y-%m-%d")
     except ValueError:
         raise ValueError(
             f"Date invalide : '{date_str}'. Format attendu : AAAA-MM-JJ (ex: 2026-11-01)."
         )
+
+    if d.date() > datetime.now().date():
+        raise ValueError(
+            f"La date '{nettoye}' est dans le futur. "
+            f"Entrez une date jusqu'à aujourd'hui ({datetime.now():%Y-%m-%d})."
+        )
+    return d.strftime("%Y-%m-%d")
 
 
 def valider_montant(montant: int) -> int:
@@ -455,6 +462,10 @@ def lister_membres(groupe: Groupe) -> list[str]:
     """F4 : Retourne la liste des noms des membres du groupe."""
     return [m.nom for m in groupe.membres]
 
+def _normaliser_categorie(categorie: str | None) -> str:
+    """Normalise une catégorie : 1re lettre majuscule, le reste en minuscules."""
+    nettoye = (categorie or "").strip()
+    return nettoye.capitalize() if nettoye else "Général"
 
 def ajouter_depense(
     groupe: Groupe,
@@ -483,7 +494,7 @@ def ajouter_depense(
         liste_benef = list(beneficiaires)
 
     m_payeur, m_benefs = valider_membres_depense(groupe, payeur, liste_benef)
-    cat = categorie.strip() if categorie and categorie.strip() else "Général"
+    cat = _normaliser_categorie(categorie)
     desc = description.strip() if description else ""
 
     dep = Depense(
@@ -536,7 +547,7 @@ def modifier_depense(
     dep.montant = new_montant
     dep.payeur = m_payeur
     dep.beneficiaires = m_benefs
-    dep.categorie = (categorie.strip() if categorie is not None else dep.categorie) or "Général"
+    dep.categorie = _normaliser_categorie(categorie) if categorie is not None else dep.categorie
     dep.description = description.strip() if description is not None else dep.description
     return dep
 

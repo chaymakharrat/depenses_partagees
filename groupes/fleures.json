@@ -11,7 +11,7 @@
     {
       "id": 1,
       "date": "2026-10-12",
-      "montant": 240000,
+      "montant": 90000,
       "payeur": "amina",
       "beneficiaires": [
         "amina",
@@ -20,7 +20,7 @@
         "nedra"
       ],
       "categorie": "Logement",
-      "description": "Location appartement weekend",
+      "description": "Location appartement weekend aa",
       "soldee": false
     },
     {
