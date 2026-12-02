@@ -16,7 +16,7 @@ Lancement :
 
 import os
 from datetime import datetime
-from noyau import valider_date, parse_montant, valider_montant
+from noyau import valider_date, parse_montant, valider_montant,marquer_depense_soldee
 
 from noyau import (
     Groupe,
@@ -26,6 +26,7 @@ from noyau import (
     charger_groupe,
     creer_filtre,
     creer_groupe,
+    est_groupe_vide,
     filtrer_depenses,
     format_montant,
     lister_groupes_disponibles,
@@ -35,6 +36,7 @@ from noyau import (
     nom_fichier_groupe,
     sauvegarder_groupe,
     supprimer_depense,
+    supprimer_groupe,
     supprimer_membre,
     trier_depenses,
     verifier_soldes,
@@ -98,24 +100,40 @@ def afficher_tableau_depenses(depenses: list, nom_groupe: str = "") -> None:
 # ==============================================================================
 
 def dialogue_ajouter_membre(groupe: Groupe) -> None:
-    """Dialogue pour ajouter un membre."""
+    """Dialogue pour ajouter un membre (redemande en cas d'erreur)."""
     print(f"\n  [Groupe : {groupe.nom}]")
-    nom = input("  Nom du nouveau membre : ").strip()
-    nouveau = ajouter_membre(groupe, nom)
+    while True:
+        nom = input("  Nom du nouveau membre (Entrée pour annuler) : ").strip()
+        if not nom:
+            print("  Annulé.")
+            return
+        try:
+            nouveau = ajouter_membre(groupe, nom)
+            break
+        except ValueError as e:
+            print(f"  [!] {e}")
     sauvegarder_groupe(groupe, FICHIER_JSON)
     print(f"  ✔ Membre '{nouveau.nom}' ajouté au groupe '{groupe.nom}'.")
 
 
 def dialogue_supprimer_membre(groupe: Groupe) -> None:
-    """Dialogue pour supprimer un membre (refusé s'il a des dépenses non soldées)."""
+    """Dialogue pour supprimer un membre (redemande en cas d'erreur)."""
     print(f"\n  [Groupe : {groupe.nom}]")
     membres = lister_membres(groupe)
     if not membres:
         print(f"  Aucun membre dans le groupe '{groupe.nom}'.")
         return
     print(f"  Membres actuels : {', '.join(membres)}")
-    nom = input("  Nom du membre à supprimer : ").strip()
-    supprime = supprimer_membre(groupe, nom)   # lève ValueError si dépense non soldée
+    while True:
+        nom = input("  Nom du membre à supprimer (Entrée pour annuler) : ").strip()
+        if not nom:
+            print("  Annulé.")
+            return
+        try:
+            supprime = supprimer_membre(groupe, nom)
+            break
+        except ValueError as e:
+            print(f"  [!] {e}")
     sauvegarder_groupe(groupe, FICHIER_JSON)
     print(f"  ✔ Membre '{supprime.nom}' supprimé du groupe '{groupe.nom}'.")
 
@@ -124,19 +142,6 @@ def _afficher_liste_membres_numerotee(membres: list[str]) -> None:
     """Affiche les membres numérotés à partir de 1."""
     liste = "   ".join(f"{i}. {nom}" for i, nom in enumerate(membres, 1))
     print(f"  Membres disponibles : {liste}")
-
-
-def _resoudre_membre_saisie(membres: list[str], entree: str) -> str:
-    """Convertit un numéro (1..n) en nom de membre, ou conserve le nom saisi."""
-    texte = entree.strip()
-    if texte.isdigit():
-        idx = int(texte)
-        if 1 <= idx <= len(membres):
-            return membres[idx - 1]
-        raise ValueError(
-            f"Numéro de membre invalide : '{texte}' (choisissez entre 1 et {len(membres)})."
-        )
-    return texte
 
 
 def _choisir_payeur(membres: list[str], defaut: str | None = None) -> str | None:
@@ -227,6 +232,21 @@ def _choisir_membre_filtre(groupe: Groupe) -> str | None:
 
     return input("  Membre (payeur ou bénéficiaire) : ").strip() or None
 
+def _resoudre_membre_saisie(membres: list[str], entree: str) -> str:
+    """Convertit un numéro (1..n) en nom de membre, ou vérifie le nom saisi."""
+    texte = entree.strip()
+    if texte.isdigit():
+        idx = int(texte)
+        if 1 <= idx <= len(membres):
+            return membres[idx - 1]
+        raise ValueError(
+            f"Numéro de membre invalide : '{texte}' (choisissez entre 1 et {len(membres)})."
+        )
+    for nom in membres:
+        if nom.casefold() == texte.casefold():
+            return nom
+    raise ValueError(f"Membre inconnu : '{texte}'.")
+
 def _saisir_date(defaut: str) -> str:
     """Redemande la date jusqu'à ce qu'elle soit valide."""
     while True:
@@ -263,9 +283,9 @@ def dialogue_ajouter_depense(groupe: Groupe) -> None:
     montant_s = _saisir_montant()
 
     _afficher_liste_membres_numerotee(membres)
-    payeur = _choisir_payeur(membres)
-    beneficiaires = _choisir_beneficiaires(membres, label_defaut="tous")
-    categorie = _choisir_categorie(groupe, defaut="Général")
+    payeur        = _redemander(_choisir_payeur, membres)
+    beneficiaires = _redemander(_choisir_beneficiaires, membres, label_defaut="tous")
+    categorie     = _redemander(_choisir_categorie, groupe, defaut="Général")
     description = input("  Description : ").strip()
 
     dep = ajouter_depense(groupe, date_s, montant_s, payeur,
@@ -303,12 +323,12 @@ def dialogue_modifier_depense(groupe: Groupe) -> None:
     new_montant    = _saisir_montant(montant_actuel)
 
     _afficher_liste_membres_numerotee(membres)
-    new_payeur   = _choisir_payeur(membres, defaut=dep.payeur.nom)
-    numeros      = {nom.casefold(): i for i, nom in enumerate(membres, 1)}
-    benef_act    = ", ".join(f"{numeros.get(b.nom.casefold(), '?')}. {b.nom}" for b in dep.beneficiaires)
-    new_benefs   = _choisir_beneficiaires(membres, label_defaut=benef_act)
-    new_cat      = _choisir_categorie(groupe, defaut=dep.categorie, garder_si_vide=True)
-    new_desc     = input(f"  Description [{dep.description}] : ").strip() or None
+    new_payeur = _redemander(_choisir_payeur, membres, defaut=dep.payeur.nom)
+    numeros    = {nom.casefold(): i for i, nom in enumerate(membres, 1)}
+    benef_act  = ", ".join(f"{numeros.get(b.nom.casefold(), '?')}. {b.nom}" for b in dep.beneficiaires)
+    new_benefs = _redemander(_choisir_beneficiaires, membres, label_defaut=benef_act)
+    new_cat    = _redemander(_choisir_categorie, groupe, defaut=dep.categorie, garder_si_vide=True)
+    new_desc   = input(f"  Description [{dep.description}] : ").strip() or None
 
     dep = modifier_depense(groupe, dep_id, new_date, new_montant,
                            new_payeur, new_benefs, new_cat, new_desc)
@@ -332,6 +352,14 @@ def dialogue_supprimer_depense(groupe: Groupe) -> None:
     sauvegarder_groupe(groupe, FICHIER_JSON)
     print(f"  ✔ Dépense #{dep.id} ({format_montant(dep.montant)}) supprimée du groupe '{groupe.nom}'.")
 
+def _redemander(fonction, *args, **kwargs):
+    """Rappelle la fonction de saisie tant qu'elle lève une ValueError."""
+    while True:
+        try:
+            return fonction(*args, **kwargs)
+        except ValueError as e:
+            print(f"  [!] {e}")
+
 
 def _saisir_date_filtre(libelle: str) -> str | None:
     """Date optionnelle pour le filtre (les dates futures sont acceptées)."""
@@ -351,8 +379,8 @@ def dialogue_lister_depenses(groupe: Groupe) -> None:
 
     # --- Filtrage (fermeture / closure) ---
     print(f"\n  [Groupe : {groupe.nom}] Filtrer les dépenses (laisser vide = pas de filtre) :")
-    cat   = _choisir_categorie(groupe, garder_si_vide=True, est_filtre=True)
-    mem   = _choisir_membre_filtre(groupe)
+    cat = _redemander(_choisir_categorie, groupe, garder_si_vide=True, est_filtre=True)
+    mem = _redemander(_choisir_membre_filtre, groupe)
     debut = _saisir_date_filtre("Date de début")
     fin   = _saisir_date_filtre("Date de fin  ")
     if debut and fin and debut > fin:
@@ -375,37 +403,66 @@ def dialogue_lister_depenses(groupe: Groupe) -> None:
 
 
 def dialogue_marquer_soldees(groupe: Groupe) -> None:
-    """« J'ai réglé les virements » : passe toutes les dépenses à soldée (après confirmation)."""
+    """Règlement : toutes les dépenses non soldées, ou une seule."""
     print(f"\n  [Groupe : {groupe.nom}] Clôture / Règlement")
-    nb = sum(1 for d in groupe.depenses if not d.soldee)
-    if nb == 0:
+    non_soldees = [d for d in groupe.depenses if not d.soldee]
+    if not non_soldees:
         print(f"  Aucune dépense non soldée dans le groupe '{groupe.nom}'.")
         return
+
+    print("  1. Marquer TOUTES les dépenses non soldées comme réglées")
+    print("  2. Marquer UNE seule dépense comme réglée")
+    while True:
+        choix = input("  Votre choix (Entrée pour annuler) : ").strip()
+        if not choix:
+            print("  Annulé.")
+            return
+        if choix in ("1", "2"):
+            break
+        print("  [!] Choix invalide : entrez 1 ou 2.")
+
+    if choix == "2":
+        afficher_tableau_depenses(non_soldees, groupe.nom)
+        while True:
+            saisie = input("  ID de la dépense réglée (Entrée pour annuler) : ").strip()
+            if not saisie:
+                print("  Annulé.")
+                return
+            try:
+                dep = marquer_depense_soldee(groupe, int(saisie))
+                break
+            except ValueError as e:
+                print(f"  [!] {e}")
+        sauvegarder_groupe(groupe, FICHIER_JSON)
+        print(f"  ✔ Dépense #{dep.id} marquée comme soldée.")
+        return
+
     afficher_bilan(groupe)
-    rep = input(f"\n  Confirmer pour '{groupe.nom}' : marquer {nb} dépense(s) comme soldées ? (o/N) : ").strip().lower()
+    nb = len(non_soldees)
+    rep = input(f"\n  Confirmer : marquer {nb} dépense(s) comme soldées ? (o/N) : ").strip().lower()
     if rep in ("o", "oui"):
         marquer_soldees(groupe)
         sauvegarder_groupe(groupe, FICHIER_JSON)
-        print(f"  ✔ {nb} dépense(s) marquée(s) comme soldées pour '{groupe.nom}'. Tous les soldes sont à 0.")
+        print(f"  ✔ {nb} dépense(s) marquée(s) comme soldées. Tous les soldes sont à 0.")
     else:
         print("  Annulé.")
 
 
 def dialogue_exporter(groupe: Groupe) -> None:
-    """Dialogue pour exporter le bilan (CSV, TXT ou Dashboard HTML)."""
+    """Dialogue pour exporter le bilan (CSV ou TXT)."""
     print(f"\n  [Groupe : {groupe.nom}] Format d'exportation :")
     print("  1. Fichier CSV pour Excel / Tableur (bilan.csv)")
     print("  2. Fichier TXT texte mis en page (bilan.txt)")
-    print("  3. Tableau de bord Web interactif (dashboard.html)")
-    choix = input("  Votre choix [1] : ").strip() or "1"
+    while True:
+        choix = input("  Votre choix [1] : ").strip() or "1"
+        if choix in ("1", "2"):
+            break
+        print("  [!] Choix invalide : entrez 1 ou 2.")
+
     if choix == "2":
         chemin = input("  Nom du fichier [bilan.txt] : ").strip() or "bilan.txt"
         exporter_bilan_txt(groupe, chemin)
         print(f"  ✔ Bilan TXT pour '{groupe.nom}' exporté dans '{chemin}'.")
-    elif choix == "3":
-        chemin = input("  Nom du fichier [dashboard.html] : ").strip() or "dashboard.html"
-        exporter_dashboard_html(groupe, chemin, ouvrir=True)
-        print(f"  ✔ Tableau de bord Web généré pour '{groupe.nom}' et ouvert dans votre navigateur : '{chemin}'.")
     else:
         chemin = input("  Nom du fichier [bilan.csv] : ").strip() or "bilan.csv"
         exporter_bilan_csv(groupe, chemin)
@@ -413,23 +470,61 @@ def dialogue_exporter(groupe: Groupe) -> None:
 
 
 def dialogue_creer_groupe(groupe_actuel: Groupe) -> Groupe:
-    """Dialogue pour créer un nouveau groupe vide (F1)."""
+    """Dialogue pour créer un nouveau groupe vide (redemande en cas d'erreur)."""
     dossier_groupes = os.path.join(REPERTOIRE_COURANT, "groupes")
     os.makedirs(dossier_groupes, exist_ok=True)
     sauvegarder_groupe(groupe_actuel, nom_fichier_groupe(groupe_actuel.nom, dossier_groupes))
 
-    nom = input("  Nom du nouveau groupe (ex: Colocation, Voyage...) : ").strip()
-    nouveau_groupe = creer_groupe(nom)   # 1re lettre majuscule, le reste en minuscules
-
-    if groupe_existe(nouveau_groupe.nom, dossier_groupes):
-        raise ValueError(
-            f"Un groupe nommé '{nouveau_groupe.nom}' existe déjà (la casse est ignorée)."
-        )
+    while True:
+        nom = input("  Nom du nouveau groupe (Entrée pour annuler) : ").strip()
+        if not nom:
+            print("  Annulé.")
+            return groupe_actuel
+        try:
+            nouveau_groupe = creer_groupe(nom)   # 1re lettre majuscule, le reste en minuscules
+            if groupe_existe(nouveau_groupe.nom, dossier_groupes):
+                raise ValueError(
+                    f"Un groupe nommé '{nouveau_groupe.nom}' existe déjà (la casse est ignorée)."
+                )
+            break
+        except ValueError as e:
+            print(f"  [!] {e}")
 
     sauvegarder_groupe(nouveau_groupe, nom_fichier_groupe(nouveau_groupe.nom, dossier_groupes))
     sauvegarder_groupe(nouveau_groupe, FICHIER_JSON)
     print(f"  ✔ Nouveau groupe '{nouveau_groupe.nom}' créé et actif.")
     return nouveau_groupe
+
+
+def dialogue_renommer_groupe(groupe: Groupe) -> None:
+    """Dialogue pour renommer le groupe actuel (redemande en cas d'erreur)."""
+    dossier_groupes = os.path.join(REPERTOIRE_COURANT, "groupes")
+    os.makedirs(dossier_groupes, exist_ok=True)
+    ancien_fichier = nom_fichier_groupe(groupe.nom, dossier_groupes)
+
+    while True:
+        saisie = input(f"  Nouveau nom pour '{groupe.nom}' (Entrée pour annuler) : ").strip()
+        if not saisie:
+            print("  Annulé.")
+            return
+        try:
+            nom = normaliser_nom_groupe(saisie)
+            if groupe_existe(nom, dossier_groupes, ignorer=groupe.nom):
+                raise ValueError(f"Un groupe nommé '{nom}' existe déjà (la casse est ignorée).")
+            break
+        except ValueError as e:
+            print(f"  [!] {e}")
+
+    groupe.nom = nom
+    sauvegarder_groupe(groupe, FICHIER_JSON)
+    nouveau_fichier = nom_fichier_groupe(groupe.nom, dossier_groupes)
+    sauvegarder_groupe(groupe, nouveau_fichier)
+    if os.path.exists(ancien_fichier) and ancien_fichier != nouveau_fichier:
+        try:
+            os.remove(ancien_fichier)
+        except OSError:
+            pass
+    print(f"  ✔ Groupe renommé en '{groupe.nom}'.")
 
 
 def dialogue_changer_groupe(groupe_actuel: Groupe) -> Groupe:
@@ -450,55 +545,79 @@ def dialogue_changer_groupe(groupe_actuel: Groupe) -> Groupe:
         actif = " (actuellement ouvert)" if nom_g.casefold() == groupe_actuel.nom.casefold() else ""
         print(f"   {i}. {nom_g}{actif}")
 
-    rep = input("\n  Numéro du groupe à ouvrir (Entrée pour annuler) : ").strip()
-    if not rep:
-        return groupe_actuel
-
-    try:
-        idx = int(rep) - 1
-        if 0 <= idx < len(dispos):
-            nom_choisi, chemin_choisi = dispos[idx]
+    while True:
+        rep = input("\n  Numéro du groupe à ouvrir (Entrée pour annuler) : ").strip()
+        if not rep:
+            return groupe_actuel
+        if rep.isdigit() and 1 <= int(rep) <= len(dispos):
+            _, chemin_choisi = dispos[int(rep) - 1]
             nouveau = charger_groupe(chemin_choisi)
             sauvegarder_groupe(nouveau, FICHIER_JSON)
-            print(f"  ✔ Groupe actif basculé sur : '{nouveau.nom}' ({len(nouveau.membres)} membres, {len(nouveau.depenses)} dépenses).")
+            print(f"  ✔ Groupe actif basculé sur : '{nouveau.nom}' "
+                  f"({len(nouveau.membres)} membres, {len(nouveau.depenses)} dépenses).")
             return nouveau
-        else:
-            print("  Numéro invalide.")
-    except ValueError:
-        print("  Entrée invalide.")
-
-    return groupe_actuel
+        print(f"  [!] Numéro invalide : choisissez entre 1 et {len(dispos)}.")
 
 
-def dialogue_renommer_groupe(groupe: Groupe) -> None:
-    """Dialogue pour renommer le groupe actuel (nom unique, mis en forme)."""
+def dialogue_supprimer_groupe(groupe_actuel: Groupe) -> Groupe:
+    """Supprime un groupe enregistré uniquement s'il est vide (0 membre, 0 dépense)."""
     dossier_groupes = os.path.join(REPERTOIRE_COURANT, "groupes")
     os.makedirs(dossier_groupes, exist_ok=True)
-    ancien_fichier = nom_fichier_groupe(groupe.nom, dossier_groupes)
+    sauvegarder_groupe(groupe_actuel, nom_fichier_groupe(groupe_actuel.nom, dossier_groupes))
+    sauvegarder_groupe(groupe_actuel, FICHIER_JSON)
 
-    nom = normaliser_nom_groupe(input(f"  Nouveau nom pour '{groupe.nom}' : "))
+    dispos = lister_groupes_disponibles(dossier_groupes)
+    if len(dispos) <= 1:
+        print("  Impossible de supprimer le seul groupe existant "
+              "(créez d'abord un autre groupe ou renommez-le).")
+        return groupe_actuel
 
-    if groupe_existe(nom, dossier_groupes, ignorer=groupe.nom):
-        raise ValueError(f"Un groupe nommé '{nom}' existe déjà (la casse est ignorée).")
+    print("\n  Groupes enregistrés :")
+    for i, (nom_g, chemin) in enumerate(dispos, 1):
+        g_info = charger_groupe(chemin)
+        etat = "(vide)" if est_groupe_vide(g_info) else f"({len(g_info.membres)} membre(s), {len(g_info.depenses)} dépense(s))"
+        actif = " (actuellement ouvert)" if nom_g.casefold() == groupe_actuel.nom.casefold() else ""
+        print(f"   {i}. {nom_g:<18} {etat}{actif}")
 
-    groupe.nom = nom
-    sauvegarder_groupe(groupe, FICHIER_JSON)
-    nouveau_fichier = nom_fichier_groupe(groupe.nom, dossier_groupes)
-    sauvegarder_groupe(groupe, nouveau_fichier)
-    if os.path.exists(ancien_fichier) and ancien_fichier != nouveau_fichier:
-        try:
-            os.remove(ancien_fichier)
-        except OSError:
-            pass
-    print(f"  ✔ Groupe renommé en '{groupe.nom}'.")
+    while True:
+        rep = input("\n  Numéro du groupe vide à supprimer (Entrée pour annuler) : ").strip()
+        if not rep:
+            print("  Annulé.")
+            return groupe_actuel
+        if not (rep.isdigit() and 1 <= int(rep) <= len(dispos)):
+            print(f"  [!] Numéro invalide : choisissez entre 1 et {len(dispos)}.")
+            continue
 
+        nom_choisi, chemin_choisi = dispos[int(rep) - 1]
+        g_choisi = charger_groupe(chemin_choisi)
+        if not est_groupe_vide(g_choisi):
+            print(f"  [!] Impossible de supprimer '{g_choisi.nom}' : il n'est pas vide "
+                  f"({len(g_choisi.membres)} membre(s), {len(g_choisi.depenses)} dépense(s)).")
+            continue
+
+        conf = input(f"  Confirmer la suppression définitive du groupe vide '{nom_choisi}' ? (o/N) : ").strip().lower()
+        if conf not in ("o", "oui"):
+            print("  Annulé.")
+            return groupe_actuel
+
+        nom_supprime = supprimer_groupe(nom_choisi, dossier_groupes)
+        if nom_supprime.casefold() == groupe_actuel.nom.casefold():
+            restants = lister_groupes_disponibles(dossier_groupes)
+            _, chemin_suivant = restants[0]
+            nouveau = charger_groupe(chemin_suivant)
+            sauvegarder_groupe(nouveau, FICHIER_JSON)
+            print(f"  ✔ Groupe vide '{nom_supprime}' supprimé. Groupe actif basculé sur : '{nouveau.nom}'.")
+            return nouveau
+
+        print(f"  ✔ Groupe vide '{nom_supprime}' supprimé.")
+        return groupe_actuel
 
 # ==============================================================================
 # MENU PRINCIPAL
 # ==============================================================================
 
 def afficher_menu(groupe: Groupe) -> None:
-    """Affiche le menu principal avec toutes les fonctionnalités F1 à F16."""
+    """Affiche le menu principal avec toutes les fonctionnalités du projet."""
     soldes = calculer_soldes(groupe)
     equilibre = "✔ Équilibré" if verifier_soldes(soldes) else "✖ Déséquilibré"
     nb_non_soldees = sum(1 for d in groupe.depenses if not d.soldee)
@@ -511,23 +630,24 @@ def afficher_menu(groupe: Groupe) -> None:
     print("   1. Créer un nouveau groupe")
     print("   2. Changer de groupe actif (ouvrir un groupe existant)")
     print("   3. Renommer le groupe actuel")
+    print("   4. Supprimer un groupe (si vide)")
     print("  MEMBRES")
-    print("   4. Lister les membres")
-    print("   5. Ajouter un membre")
-    print("   6. Supprimer un membre")
+    print("   5. Lister les membres")
+    print("   6. Ajouter un membre")
+    print("   7. Supprimer un membre")
     print("  DÉPENSES")
-    print("   7. Lister / filtrer / trier les dépenses")
-    print("   8. Ajouter une dépense")
-    print("   9. Modifier une dépense")
-    print("  10. Supprimer une dépense")
+    print("   8. Lister / filtrer / trier les dépenses")
+    print("   9. Ajouter une dépense")
+    print("  10. Modifier une dépense")
+    print("  11. Supprimer une dépense")
     print("  BILAN & RÈGLEMENT")
-    print("  11. Consulter soldes et plan de règlement")
-    print("  12. Statistiques et graphiques textuels")
-    print("  13. Marquer les dépenses comme réglées (soldées)")
+    print("  12. Consulter soldes et plan de règlement")
+    print("  13. Statistiques et graphiques textuels")
+    print("  14. Marquer les dépenses comme réglées (soldées)")
     print("  EXPORT & WEB")
-    print("  14. Exporter le bilan (CSV / TXT / HTML)")
-    print("  15. Ouvrir le tableau de bord Web (dashboard.html)")
-    print("  16. Lancer la suite de tests unitaires")
+    print("  15. Exporter le bilan (CSV / TXT)")
+    print("  16. Ouvrir le tableau de bord Web (dashboard.html)")
+    print("  17. Lancer la suite de tests unitaires")
     print("   0. Quitter")
     print("=" * 58)
 
@@ -560,7 +680,7 @@ def boucle_principale() -> None:
     while True:
         try:
             afficher_menu(groupe)
-            choix = input("  Votre choix (0–16) : ").strip()
+            choix = input("  Votre choix (0–17) : ").strip()
 
             if choix == "0":
                 sauvegarder_groupe(groupe, FICHIER_JSON)
@@ -578,6 +698,9 @@ def boucle_principale() -> None:
                 dialogue_renommer_groupe(groupe)
 
             elif choix == "4":
+                groupe = dialogue_supprimer_groupe(groupe)
+
+            elif choix == "5":
                 membres = lister_membres(groupe)
                 if membres:
                     soldes = calculer_soldes(groupe)
@@ -587,46 +710,46 @@ def boucle_principale() -> None:
                 else:
                     print("  Aucun membre dans ce groupe.")
 
-            elif choix == "5":
+            elif choix == "6":
                 dialogue_ajouter_membre(groupe)
 
-            elif choix == "6":
+            elif choix == "7":
                 dialogue_supprimer_membre(groupe)
 
-            elif choix == "7":
+            elif choix == "8":
                 dialogue_lister_depenses(groupe)
 
-            elif choix == "8":
+            elif choix == "9":
                 dialogue_ajouter_depense(groupe)
 
-            elif choix == "9":
+            elif choix == "10":
                 dialogue_modifier_depense(groupe)
 
-            elif choix == "10":
+            elif choix == "11":
                 dialogue_supprimer_depense(groupe)
 
-            elif choix == "11":
+            elif choix == "12":
                 afficher_bilan(groupe)
 
-            elif choix == "12":
+            elif choix == "13":
                 afficher_statistiques(groupe)
 
-            elif choix == "13":
+            elif choix == "14":
                 dialogue_marquer_soldees(groupe)
 
-            elif choix == "14":
+            elif choix == "15":
                 dialogue_exporter(groupe)
 
-            elif choix == "15":
+            elif choix == "16":
                 exporter_dashboard_html(groupe, "dashboard.html", ouvrir=True)
                 print("  ✔ Tableau de bord Web généré et ouvert dans votre navigateur !")
 
-            elif choix == "16":
+            elif choix == "17":
                 from test_noyau import lancer_tous_les_tests
                 lancer_tous_les_tests()
 
             else:
-                print("  Choix invalide. Entrez un numéro entre 0 et 16.")
+                print("  Choix invalide. Entrez un numéro entre 0 et 17.")
 
         except (KeyboardInterrupt, EOFError):
             print("\n\n  Interruption. Sauvegarde automatique...")

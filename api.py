@@ -41,6 +41,7 @@ from noyau import (
     repartir_depense,
     sauvegarder_groupe,
     supprimer_depense,
+    supprimer_groupe,
     supprimer_membre,
     trier_depenses,
     trouver_membre,
@@ -275,6 +276,27 @@ def route_renommer_groupe(nom_groupe: str, data: RenommerGroupeReq):
             pass
 
     return {"message": f"Groupe renommé en '{nouveau_nom}'.", "groupe": serialiser_groupe(groupe)}
+
+
+@app.delete("/groupes/{nom_groupe}", summary="Supprimer un groupe (seulement s'il est vide)")
+def route_supprimer_groupe(nom_groupe: str):
+    try:
+        nom_supprime = supprimer_groupe(nom_groupe, DOSSIER_GROUPES)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+    # Si le groupe supprimé était le groupe actif à la racine, basculer sur un autre
+    if os.path.exists(FICHIER_ACTIF_JSON):
+        try:
+            g_act = charger_groupe(FICHIER_ACTIF_JSON)
+            if g_act.nom.casefold() == nom_supprime.casefold():
+                restants = lister_groupes_disponibles(DOSSIER_GROUPES)
+                if restants:
+                    sauvegarder_groupe(charger_groupe(restants[0][1]), FICHIER_ACTIF_JSON)
+        except Exception:
+            pass
+
+    return {"message": f"Groupe vide '{nom_supprime}' supprimé."}
 
 
 # ==============================================================================

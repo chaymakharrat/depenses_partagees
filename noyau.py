@@ -764,3 +764,50 @@ def groupe_existe(nom: str, dossier: str = "groupes", ignorer: str | None = None
         if nom_g.casefold() == cible:
             return True
     return os.path.exists(nom_fichier_groupe(nom, dossier))
+
+def marquer_depense_soldee(groupe: Groupe, depense_id: int) -> Depense:
+    """Marque une seule dépense comme soldée."""
+    dep = next((d for d in groupe.depenses if d.id == depense_id), None)
+    if not dep:
+        raise ValueError(f"Dépense #{depense_id} introuvable.")
+    if dep.soldee:
+        raise ValueError(f"La dépense #{depense_id} est déjà soldée.")
+    dep.soldee = True
+    return dep
+
+
+def est_groupe_vide(groupe: Groupe) -> bool:
+    """Vrai si le groupe ne contient aucun membre et aucune dépense."""
+    return len(groupe.membres) == 0 and len(groupe.depenses) == 0
+
+
+def supprimer_groupe(nom_groupe: str, dossier: str = "groupes") -> str:
+    """Supprime le fichier JSON d'un groupe uniquement s'il est vide (0 membre et 0 dépense).
+
+    Retourne le nom du groupe supprimé.
+    Lève ValueError si introuvable, non vide, ou s'il s'agit du dernier groupe.
+    """
+    if not isinstance(nom_groupe, str) or not nom_groupe.strip():
+        raise ValueError("Le nom du groupe ne peut pas être vide.")
+    cible = nom_groupe.strip().casefold()
+
+    dispos = lister_groupes_disponibles(dossier)
+    trouve = next(((n, p) for n, p in dispos if n.casefold() == cible), None)
+    if not trouve:
+        raise ValueError(f"Groupe '{nom_groupe}' introuvable.")
+
+    nom_reel, chemin = trouve
+    groupe = charger_groupe(chemin)
+    if not est_groupe_vide(groupe):
+        raise ValueError(
+            f"Impossible de supprimer '{groupe.nom}' : le groupe n'est pas vide "
+            f"({len(groupe.membres)} membre(s), {len(groupe.depenses)} dépense(s))."
+        )
+    if len(dispos) <= 1:
+        raise ValueError(
+            "Impossible de supprimer le seul groupe existant "
+            "(créez d'abord un autre groupe ou renommez-le)."
+        )
+
+    os.remove(chemin)
+    return nom_reel
