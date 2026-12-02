@@ -48,6 +48,7 @@ from extras import (
     afficher_statistiques,
     exporter_bilan_csv,
     exporter_bilan_txt,
+    tracer_statistiques,
 )
 from web import exporter_dashboard_html
 
@@ -733,6 +734,13 @@ def boucle_principale() -> None:
 
             elif choix == "13":
                 afficher_statistiques(groupe)
+                rep = input("\n  Afficher aussi les graphitlib ? (o/N) : ").strip().lower()
+                if rep in ("o", "oui"):
+                    try:
+                        chemin = tracer_statistiques(groupe, "statistiques.png")
+                        print(f"  ✔ Graphiques enregistrés dans '{chemin}'.")
+                    except (ImportError, ValueError) as e:
+                        print(f"  [!] {e}")
 
             elif choix == "14":
                 dialogue_marquer_soldees(groupe)
