@@ -43,9 +43,12 @@ if os.name == "nt":
 # Couleurs désactivées si la sortie n'est pas un terminal ou si NO_COLOR est défini
 COULEUR_ACTIVE = sys.stdout.isatty() and "NO_COLOR" not in os.environ
 
-# Palette (codes couleur 256) : bleu, orange, vert, rose, jaune, violet, cyan, rouge
+# Palette sobre (bleu acier unique + gris neutres)
 PALETTE = [39, 208, 41, 205, 220, 141, 45, 203]
+ACCENT = 75
 GRIS = 240
+GRIS_LABEL = 246
+BLANC = 255
 
 # Caractères de remplissage fin : de 0/8 à 8/8 d'une cellule
 _DEMI_BLOCS = " ▏▎▍▌▋▊▉█"
@@ -77,19 +80,14 @@ def dessiner_barre(valeur: int, valeur_max: int, largeur_max: int = 20) -> str:
 
 
 def dessiner_barre_coloree(valeur: int, valeur_max: int,
-                           largeur_max: int = 24, couleur: int = 39) -> str:
-    """Barre pleine précise au 1/8 de cellule, colorée, avec fond gris pour le vide.
-
-    Exemple : ██████████▌░░░░░░░░░░░░░
-    """
+                           largeur_max: int = 24, couleur: int = ACCENT) -> str:
+    """Barre horizontale sobre avec piste discrète (ex: ━━━━━━━━━━──────────)."""
     if valeur_max <= 0 or valeur <= 0:
-        return _c("░" * largeur_max, GRIS)
+        return _c("─" * largeur_max, GRIS)
 
-    huitiemes = min(largeur_max * 8, max(1, (valeur * largeur_max * 8) // valeur_max))
-    pleines, reste = divmod(huitiemes, 8)
-    remplie = "█" * pleines + (_DEMI_BLOCS[reste] if reste else "")
-    vide = "░" * (largeur_max - len(remplie))
-    return _c(remplie, couleur) + _c(vide, GRIS)
+    pleines = min(largeur_max, max(1, (valeur * largeur_max + valeur_max // 2) // valeur_max))
+    vide = largeur_max - pleines
+    return _c("━" * pleines, couleur) + _c("─" * vide, GRIS)
 
 
 def _calculer_stats(groupe: Groupe) -> dict:
@@ -137,63 +135,100 @@ def _pct_str(montant: int, total: int) -> str:
 
 
 def afficher_statistiques(groupe: Groupe) -> None:
-    """F13 : Affiche les statistiques détaillées avec barres colorées.
+    """F13 : Affiche les statistiques détaillées dans un style sobre et structuré.
 
     Les anciens membres (supprimés après règlement) restent visibles dans
     « par membre » : les statistiques portent sur tout l'historique, donc les
     totaux restent égaux à 100 %.
     """
     if not groupe.depenses:
-        print("\nAucune dépense enregistrée. Statistiques indisponibles.")
+        print("\n  Aucune dépense enregistrée. Statistiques indisponibles.")
         return
 
     s = _calculer_stats(groupe)
     total = s["total"]
-    trait = _c("═" * 78, 45)
+    nb = len(groupe.depenses)
+    nb_non_soldees = sum(1 for d in groupe.depenses if not d.soldee)
+    moyenne = total // nb
+    largeur = 78
+    trait_haut = _c("─" * largeur, GRIS)
+    sep_meta = _c(" │ ", GRIS)
 
-    print("\n" + trait)
-    print("  " + _titre(f"STATISTIQUES — GROUPE : {groupe.nom.upper()}", 220))
-    print(trait)
-    print(f"  Nombre de dépenses : {_c(str(len(groupe.depenses)), 255, gras=True)}")
-    print(f"  Montant total      : {_c(format_montant(total), 41, gras=True)}")
+    print("\n  " + trait_haut)
+    print("  " + _c(f"STATISTIQUES — GROUPE : {groupe.nom.upper()}", BLANC, gras=True))
+    print(
+        f"  {_c('Dépenses :', GRIS_LABEL)} {_c(str(nb), BLANC, gras=True)} "
+        f"{_c(f'({nb_non_soldees} non soldée(s))', GRIS_LABEL)}"
+        f"{sep_meta}{_c('Total :', GRIS_LABEL)} {_c(format_montant(total), BLANC, gras=True)}"
+        f"{sep_meta}{_c('Moyenne :', GRIS_LABEL)} {_c(format_montant(moyenne), BLANC, gras=True)}"
+    )
+    print("  " + trait_haut)
 
-    # --- Par membre : une couleur par membre ---
-    print("\n  " + _titre("▌ TOTAL PAR MEMBRE", 39) + _c("  (payé = avancé ; dû = part)", GRIS))
+    # --- Par membre ---
+    ordre_m = sorted(s["paye"].items(), key=lambda x: (-x[1], x[0].casefold()))
+    w_m = max(len("Membre"), *(len(n) for n, _ in ordre_m))
+    w_mont_m = max(
+        len("Payé"),
+        len("Dû"),
+        *(len(format_montant(m)) for _, m in ordre_m),
+        *(len(format_montant(s["du"].get(n, 0))) for n, _ in ordre_m),
+    )
     max_m = max(s["paye"].values(), default=0)
     a_anciens = False
-    ordre = sorted(s["paye"].items(), key=lambda x: (-x[1], x[0].casefold()))
-    for i, (nom, m) in enumerate(ordre):
-        couleur = PALETTE[i % len(PALETTE)]
+
+    print("\n  " + _c("PAR MEMBRE", ACCENT, gras=True))
+    print("  " + _c(f"{'Membre':<{w_m}}   {'Payé':>{w_mont_m}}   {'Part':>6}   {'Dû':>{w_mont_m}}   {'Répartition'}", GRIS_LABEL))
+    print("  " + _c(f"{'─' * w_m}   {'─' * w_mont_m}   {'─' * 6}   {'─' * w_mont_m}   {'─' * 20}", GRIS))
+    for nom, m in ordre_m:
         du = s["du"].get(nom, 0)
         ancien = trouver_membre(groupe, nom) is None
         a_anciens = a_anciens or ancien
-        suffixe = _c("  (ancien membre)", GRIS) if ancien else ""
-        print(f"  {_c(f'{nom:<12}', couleur, gras=True)} "
-              f"payé {format_montant(m):>12} ({_pct_str(m, total):>6})  "
-              f"dû {format_montant(du):>12}  "
-              f"{dessiner_barre_coloree(m, max_m, 20, couleur)}{suffixe}")
+        suffixe = _c("  (ancien membre)", GRIS_LABEL) if ancien else ""
+        print(
+            f"  {nom:<{w_m}}   {format_montant(m):>{w_mont_m}}   {_pct_str(m, total):>6}   "
+            f"{format_montant(du):>{w_mont_m}}   {dessiner_barre_coloree(m, max_m, 20, ACCENT)}{suffixe}"
+        )
     if a_anciens:
-        print(_c("  Note : les anciens membres retirés après règlement restent affichés "
-                 "pour conserver l'intégrité des totaux (100 %).", GRIS))
+        print("  " + _c("Note : les anciens membres retirés après règlement restent inclus dans l'historique.", GRIS_LABEL))
 
-    # --- Par catégorie ---
-    print("\n  " + _titre("▌ TOTAL PAR CATÉGORIE", 208))
-    max_c = max(s["categories"].values(), default=0)
+    # --- Par catégorie & par mois (largeurs harmonisées) ---
     ordre_c = sorted(s["categories"].items(), key=lambda x: (-x[1], x[0].casefold()))
-    for i, (cat, m) in enumerate(ordre_c):
-        couleur = PALETTE[(i + 1) % len(PALETTE)]
-        print(f"  {_c(f'{cat:<15}', couleur, gras=True)} {format_montant(m):>12}  "
-              f"({_pct_str(m, total):>6})  {dessiner_barre_coloree(m, max_c, 22, couleur)}")
+    ordre_mois = sorted(s["mois"].items())
+    w_cm = max(
+        12,
+        len("Catégorie"),
+        *(len(c) for c, _ in ordre_c),
+        *(len(mois) for mois, _ in ordre_mois),
+    )
+    w_mont_cm = max(
+        len("Montant"),
+        *(len(format_montant(m)) for _, m in ordre_c),
+        *(len(format_montant(m)) for _, m in ordre_mois),
+    )
+    max_c = max(s["categories"].values(), default=0)
+
+    print("\n  " + _c("PAR CATÉGORIE", ACCENT, gras=True))
+    print("  " + _c(f"{'Catégorie':<{w_cm}}   {'Montant':>{w_mont_cm}}   {'Part':>6}   {'Répartition'}", GRIS_LABEL))
+    print("  " + _c(f"{'─' * w_cm}   {'─' * w_mont_cm}   {'─' * 6}   {'─' * 22}", GRIS))
+    for cat, m in ordre_c:
+        print(
+            f"  {cat:<{w_cm}}   {format_montant(m):>{w_mont_cm}}   {_pct_str(m, total):>6}   "
+            f"{dessiner_barre_coloree(m, max_c, 22, ACCENT)}"
+        )
 
     # --- Par mois ---
-    print("\n  " + _titre("▌ TOTAL PAR MOIS", 45))
     max_mois = max(s["mois"].values(), default=0)
-    for mois in sorted(s["mois"]):
-        m = s["mois"][mois]
-        print(f"  {_c(f'{mois:<15}', 45, gras=True)} {format_montant(m):>12}  "
-              f"({_pct_str(m, total):>6})  {dessiner_barre_coloree(m, max_mois, 22, 45)}")
 
-    print(trait)
+    print("\n  " + _c("PAR MOIS", ACCENT, gras=True))
+    print("  " + _c(f"{'Mois':<{w_cm}}   {'Montant':>{w_mont_cm}}   {'Part':>6}   {'Répartition'}", GRIS_LABEL))
+    print("  " + _c(f"{'─' * w_cm}   {'─' * w_mont_cm}   {'─' * 6}   {'─' * 22}", GRIS))
+    for mois, m in ordre_mois:
+        print(
+            f"  {mois:<{w_cm}}   {format_montant(m):>{w_mont_cm}}   {_pct_str(m, total):>6}   "
+            f"{dessiner_barre_coloree(m, max_mois, 22, ACCENT)}"
+        )
+
+    print("\n  " + trait_haut)
 
 
 def tracer_statistiques(groupe: Groupe, chemin: str = "statistiques.png",

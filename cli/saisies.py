@@ -2,8 +2,12 @@
 # -*- coding: utf-8 -*-
 """Affichage tabulaire et assistants de saisie/validation pour le terminal."""
 
+import shutil
+import sys
+import textwrap
 from datetime import datetime
 
+from extras import GRIS, _c, _titre
 from noyau import (
     Groupe,
     format_montant,
@@ -18,39 +22,143 @@ from noyau import (
 # AFFICHAGE
 # ==============================================================================
 
+def _envelopper(texte: str, largeur: int) -> list[str]:
+    """Découpe un texte sur plusieurs lignes sans jamais masquer de caractères."""
+    lignes = textwrap.wrap(
+        texte,
+        width=max(1, largeur),
+        break_long_words=True,
+        break_on_hyphens=False,
+    )
+    return lignes or [""]
+
+
 def afficher_tableau_depenses(depenses: list, nom_groupe: str = "") -> None:
-    """Affiche une liste de dépenses sous forme de tableau lisible."""
+    """Affiche une liste de dépenses sous forme de tableau encadré sans troncature."""
     contexte = f" — GROUPE : {nom_groupe.upper()}" if nom_groupe else ""
     if not depenses:
         print(f"\n  Aucune dépense trouvée{contexte}.")
         return
 
-    lignes_prep = []
+    lignes_raw = []
     for d in depenses:
         benefs = ", ".join(b.nom for b in d.beneficiaires)
-        marque = " [soldée]" if d.soldee else ""
-        desc = f"{d.description}{marque}"
-        lignes_prep.append((d, benefs, desc))
+        desc = d.description.strip() or "—"
+        statut = "Soldée" if d.soldee else "Non soldée"
+        lignes_raw.append((
+            f"#{d.id}",
+            d.date,
+            format_montant(d.montant),
+            d.payeur.nom,
+            d.categorie,
+            benefs,
+            desc,
+            statut,
+            d.soldee,
+        ))
 
-    w_payeur = max(13, *(len(d.payeur.nom) for d, _, _ in lignes_prep))
-    w_cat    = max(13, *(len(d.categorie) for d, _, _ in lignes_prep))
-    w_benefs = max(18, *(len(benefs) for _, benefs, _ in lignes_prep))
-    w_desc   = max(len("Description"), *(len(desc) for _, _, desc in lignes_prep))
+    w_id      = max(len("ID"),            *(len(r[0]) for r in lignes_raw))
+    w_date    = max(len("Date"),          *(len(r[1]) for r in lignes_raw))
+    w_montant = max(len("Montant"),       *(len(r[2]) for r in lignes_raw))
+    w_payeur  = max(len("Payeur"),        *(len(r[3]) for r in lignes_raw))
+    w_cat     = max(len("Catégorie"),     *(len(r[4]) for r in lignes_raw))
+    w_benefs  = max(len("Bénéficiaires"), *(len(r[5]) for r in lignes_raw))
+    w_desc    = max(len("Description"),   *(len(r[6]) for r in lignes_raw))
+    w_statut  = max(len("Statut"),        len("Non soldée"))
 
-    entete = (f"  {'ID':<4} {'Date':<12} {'Montant':>13} {'Payeur':<{w_payeur}} "
-              f"{'Catégorie':<{w_cat}} {'Bénéficiaires':<{w_benefs}} Description")
-    largeur_totale = max(100, len(entete) - len("Description") + w_desc)
-    sep = "-" * largeur_totale
+    # Adapte la largeur des colonnes flexibles au terminal (retour à la ligne dans la cellule, sans troncature)
+    term_w = shutil.get_terminal_size((140, 24)).columns if sys.stdout.isatty() else 160
+    budget_contenu = max(72, term_w - 27)
+    largeur_fixes = w_id + w_date + w_montant + w_payeur + w_cat + w_statut
+    dispo_flex = max(20, budget_contenu - largeur_fixes)
+    if w_benefs + w_desc > dispo_flex:
+        if w_benefs <= dispo_flex // 2:
+            w_desc = max(10, dispo_flex - w_benefs)
+        elif w_desc <= dispo_flex // 2:
+            w_benefs = max(10, dispo_flex - w_desc)
+        else:
+            ratio = w_benefs / (w_benefs + w_desc)
+            w_benefs = max(10, int(dispo_flex * ratio))
+            w_desc = max(10, dispo_flex - w_benefs)
 
-    print(f"\n  DÉPENSES{contexte}")
-    print(sep)
-    print(entete)
-    print(sep)
-    for d, benefs, desc in lignes_prep:
-        print(f"  #{d.id:<3} {d.date:<12} {format_montant(d.montant):>13} "
-              f"{d.payeur.nom:<{w_payeur}} {d.categorie:<{w_cat}} "
-              f"{benefs:<{w_benefs}} {desc}")
-    print(sep)
+    largeurs = [w_id, w_date, w_montant, w_payeur, w_cat, w_benefs, w_desc, w_statut]
+    titres = ["ID", "Date", "Montant", "Payeur", "Catégorie", "Bénéficiaires", "Description", "Statut"]
+
+    def _ligne_bord(gauche: str, milieu: str, droite: str) -> str:
+        segments = ("─" * (w + 2) for w in largeurs)
+        return "  " + _c(gauche + milieu.join(segments) + droite, GRIS)
+
+    sep_v = _c("│", GRIS)
+
+    def _assembler_ligne(cellules: list[str]) -> str:
+        return "  " + sep_v + " " + f" {sep_v} ".join(cellules) + " " + sep_v
+
+    total = sum(d.montant for d in depenses)
+    nb_non_soldees = sum(1 for d in depenses if not d.soldee)
+    resume = (
+        f"  {_titre(f'DÉPENSES{contexte}', 45)}  "
+        + _c(f"({len(depenses)} dépense(s), {nb_non_soldees} non soldée(s), "
+             f"total : {format_montant(total)})", GRIS)
+    )
+
+    entete_cells = [
+        _titre(f"{titres[0]:<{w_id}}", 45),
+        _titre(f"{titres[1]:<{w_date}}", 45),
+        _titre(f"{titres[2]:>{w_montant}}", 45),
+        _titre(f"{titres[3]:<{w_payeur}}", 45),
+        _titre(f"{titres[4]:<{w_cat}}", 45),
+        _titre(f"{titres[5]:<{w_benefs}}", 45),
+        _titre(f"{titres[6]:<{w_desc}}", 45),
+        _titre(f"{titres[7]:<{w_statut}}", 45),
+    ]
+
+    lignes_enveloppees = []
+    a_multiligne = False
+    for id_s, date_s, mont_s, pay_s, cat_s, ben_s, desc_s, stat_s, est_soldee in lignes_raw:
+        ben_lines = _envelopper(ben_s, w_benefs)
+        desc_lines = _envelopper(desc_s, w_desc)
+        hauteur = max(len(ben_lines), len(desc_lines))
+        if hauteur > 1:
+            a_multiligne = True
+        lignes_enveloppees.append((
+            id_s, date_s, mont_s, pay_s, cat_s, ben_lines, desc_lines, stat_s, est_soldee, hauteur
+        ))
+
+    print(f"\n{resume}")
+    print(_ligne_bord("┌", "┬", "┐"))
+    print(_assembler_ligne(entete_cells))
+    print(_ligne_bord("├", "┼", "┤"))
+    for idx, (id_s, date_s, mont_s, pay_s, cat_s, ben_lines, desc_lines, stat_s, est_soldee, hauteur) in enumerate(lignes_enveloppees):
+        for k in range(hauteur):
+            ben_k = ben_lines[k] if k < len(ben_lines) else ""
+            desc_k = desc_lines[k] if k < len(desc_lines) else ""
+            if k == 0:
+                stat_col = _c(f"{stat_s:<{w_statut}}", 41 if est_soldee else 208, gras=True)
+                cells = [
+                    _c(f"{id_s:<{w_id}}", 39),
+                    f"{date_s:<{w_date}}",
+                    _c(f"{mont_s:>{w_montant}}", 255, gras=True),
+                    f"{pay_s:<{w_payeur}}",
+                    f"{cat_s:<{w_cat}}",
+                    f"{ben_k:<{w_benefs}}",
+                    f"{desc_k:<{w_desc}}",
+                    stat_col,
+                ]
+            else:
+                cells = [
+                    " " * w_id,
+                    " " * w_date,
+                    " " * w_montant,
+                    " " * w_payeur,
+                    " " * w_cat,
+                    f"{ben_k:<{w_benefs}}",
+                    f"{desc_k:<{w_desc}}",
+                    " " * w_statut,
+                ]
+            print(_assembler_ligne(cells))
+        if a_multiligne and idx < len(lignes_enveloppees) - 1:
+            print(_ligne_bord("├", "┼", "┤"))
+    print(_ligne_bord("└", "┴", "┘"))
 
 
 # ==============================================================================
@@ -199,6 +307,23 @@ def _redemander(fonction, *args, **kwargs):
             return fonction(*args, **kwargs)
         except ValueError as e:
             print(f"  [!] {e}")
+
+
+def _saisir_statut_soldee(actuel: bool) -> bool:
+    """Demande le statut soldée/non soldée (Entrée conserve la valeur actuelle)."""
+    libelle = "Soldée" if actuel else "Non soldée"
+    defaut_code = "o" if actuel else "n"
+    while True:
+        rep = input(
+            f"  Dépense soldée ? (o=oui / n=non) [{libelle}, Entrée={defaut_code}] : "
+        ).strip().lower()
+        if not rep:
+            return actuel
+        if rep in ("o", "oui", "s", "soldee", "soldée"):
+            return True
+        if rep in ("n", "non", "ns"):
+            return False
+        print("  [!] Réponse invalide : entrez 'o' (soldée) ou 'n' (non soldée).")
 
 
 def _saisir_date_filtre(libelle: str) -> str | None:

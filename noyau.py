@@ -521,15 +521,14 @@ def modifier_depense(
     beneficiaires: list[str | Membre] | None = None,
     categorie: str | None = None,
     description: str | None = None,
+    soldee: bool | None = None,
 ) -> Depense:
-    """F6 : Modifie une dépense existante par son ID."""
+    """F6 : Modifie une dépense existante (soldée ou non) par son ID."""
     dep = next((d for d in groupe.depenses if d.id == depense_id), None)
     if not dep:
         raise ValueError(f"Dépense #{depense_id} introuvable.")
-    if dep.soldee:
-        raise ValueError(
-            f"La dépense #{depense_id} est déjà soldée : elle ne peut plus être modifiée."
-        )
+    if soldee is not None and not isinstance(soldee, bool):
+        raise ValueError("Le statut 'soldee' doit être un booléen (True ou False).")
 
     new_date = valider_date(date) if date is not None else dep.date
 
@@ -549,6 +548,8 @@ def modifier_depense(
     dep.beneficiaires = m_benefs
     dep.categorie = _normaliser_categorie(categorie) if categorie is not None else dep.categorie
     dep.description = description.strip() if description is not None else dep.description
+    if soldee is not None:
+        dep.soldee = soldee
     return dep
 
 

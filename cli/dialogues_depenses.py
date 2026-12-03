@@ -15,6 +15,7 @@ from cli.saisies import (
     _saisir_date,
     _saisir_date_filtre,
     _saisir_montant,
+    _saisir_statut_soldee,
     afficher_tableau_depenses,
 )
 from extras import (
@@ -63,32 +64,41 @@ def dialogue_ajouter_depense(groupe: Groupe) -> None:
 
 
 def dialogue_modifier_depense(groupe: Groupe) -> None:
-    """Dialogue pour modifier une dépense NON soldée."""
+    """Dialogue pour modifier une dépense (soldée ou non) et son statut."""
     print(f"\n  [Groupe : {groupe.nom}] Modifier une dépense")
 
-    modifiables = [d for d in groupe.depenses if not d.soldee]
-    if not modifiables:
-        print(f"  Aucune dépense modifiable dans le groupe '{groupe.nom}' "
-              f"(les dépenses soldées ne peuvent plus être modifiées).")
+    if not groupe.depenses:
+        print(f"  Aucune dépense modifiable dans le groupe '{groupe.nom}'.")
         return
 
-    afficher_tableau_depenses(modifiables, groupe.nom)
+    afficher_tableau_depenses(groupe.depenses, groupe.nom)
     try:
         dep_id = int(input("  ID de la dépense à modifier : ").strip())
     except ValueError:
         print("  ID invalide.")
         return
 
-    dep = next((d for d in modifiables if d.id == dep_id), None)
+    dep = next((d for d in groupe.depenses if d.id == dep_id), None)
     if not dep:
-        print(f"  Dépense #{dep_id} introuvable parmi les dépenses modifiables.")
+        print(f"  Dépense #{dep_id} introuvable.")
         return
 
     membres = lister_membres(groupe)
+    if not membres:
+        print(f"  Aucun membre actif dans le groupe '{groupe.nom}' : ajoutez d'abord un membre.")
+        return
+
     print("  (Laisser vide = conserver la valeur actuelle)")
     new_date = _saisir_date(dep.date)
     montant_actuel = f"{dep.montant // 1000},{dep.montant % 1000:03d}"   # ex: "12,500"
     new_montant    = _saisir_montant(montant_actuel)
+
+    noms_actifs = {nom.casefold() for nom in membres}
+    if dep.payeur.nom.casefold() not in noms_actifs or any(
+        b.nom.casefold() not in noms_actifs for b in dep.beneficiaires
+    ):
+        print("  [!] Un ancien membre de cette dépense a été retiré du groupe : "
+              "sélectionnez des membres actuels si nécessaire.")
 
     _afficher_liste_membres_numerotee(membres)
     new_payeur = _redemander(_choisir_payeur, membres, defaut=dep.payeur.nom)
@@ -97,11 +107,13 @@ def dialogue_modifier_depense(groupe: Groupe) -> None:
     new_benefs = _redemander(_choisir_beneficiaires, membres, label_defaut=benef_act)
     new_cat    = _redemander(_choisir_categorie, groupe, defaut=dep.categorie, garder_si_vide=True)
     new_desc   = input(f"  Description [{dep.description}] : ").strip() or None
+    new_soldee = _saisir_statut_soldee(dep.soldee)
 
     dep = modifier_depense(groupe, dep_id, new_date, new_montant,
-                           new_payeur, new_benefs, new_cat, new_desc)
+                           new_payeur, new_benefs, new_cat, new_desc, new_soldee)
     sauvegarder_groupe(groupe, FICHIER_JSON)
-    print(f"  ✔ Dépense #{dep.id} modifiée pour '{groupe.nom}'.")
+    statut = "soldée" if dep.soldee else "non soldée"
+    print(f"  ✔ Dépense #{dep.id} modifiée pour '{groupe.nom}' ({statut}).")
 
 
 def dialogue_supprimer_depense(groupe: Groupe) -> None:

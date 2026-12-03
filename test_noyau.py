@@ -22,6 +22,7 @@ Cas couverts :
    12. verifier_soldes : somme nulle avec tolérance 10 millimes
    13. marquer_soldees : les soldes repassent à 0, aucun virement
    14. Méthodes de la classe Groupe (façades du diagramme de classes)
+   15. Modification d'une dépense soldée / non soldée et bascule du statut soldee
 """
 
 import os
@@ -39,6 +40,7 @@ from noyau import (
     filtrer_depenses,
     format_montant,
     marquer_soldees,
+    modifier_depense,
     parse_montant,
     repartir_depense,
     regler,
@@ -407,6 +409,34 @@ def test_methodes_groupe():
     print("✔ Test 14 : Méthodes de la classe Groupe validées.")
 
 
+def test_modifier_depense_soldee_et_statut():
+    """Test 15 : Modifier une dépense soldée ou non soldée et basculer son statut."""
+    g = creer_groupe("Test Modif Statut")
+    ajouter_membre(g, "Ali")
+    ajouter_membre(g, "Sara")
+
+    dep = ajouter_depense(g, "2026-11-01", "60", "Ali", ["Ali", "Sara"], "Courses", "Initial")
+    assert dep.soldee is False
+
+    # Passer de non soldée à soldée via modifier_depense
+    modifier_depense(g, dep.id, montant="80", soldee=True)
+    assert dep.soldee is True
+    assert dep.montant == 80000
+    assert calculer_soldes(g)["Ali"] == 0
+
+    # Modifier une dépense déjà soldée tout en la laissant soldée
+    modifier_depense(g, dep.id, description="Corrigée")
+    assert dep.description == "Corrigée"
+    assert dep.soldee is True
+
+    # Repasser de soldée à non soldée via modifier_depense
+    modifier_depense(g, dep.id, soldee=False)
+    assert dep.soldee is False
+    assert calculer_soldes(g)["Ali"] == 40000
+    assert calculer_soldes(g)["Sara"] == -40000
+    print("✔ Test 15 : Modification des dépenses soldées/non soldées et statut validée.")
+
+
 # ==============================================================================
 # LANCEMENT DIRECT
 # ==============================================================================
@@ -428,6 +458,7 @@ def lancer_tous_les_tests() -> None:
         test_verifier_soldes_tolerance,
         test_marquer_soldees,
         test_methodes_groupe,
+        test_modifier_depense_soldee_et_statut,
     ]
 
     print("\n" + "=" * 60)
