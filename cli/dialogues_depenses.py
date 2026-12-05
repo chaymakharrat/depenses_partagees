@@ -20,8 +20,10 @@ from cli.saisies import (
 )
 from extras import (
     afficher_bilan,
+    afficher_statistiques,
     exporter_bilan_csv,
     exporter_bilan_txt,
+    tracer_statistiques,
 )
 from noyau import (
     Groupe,
@@ -208,6 +210,43 @@ def dialogue_marquer_soldees(groupe: Groupe) -> None:
         print(f"  ✔ {nb} dépense(s) marquée(s) comme soldées. Tous les soldes sont à 0.")
     else:
         print("  Annulé.")
+
+
+def dialogue_statistiques(groupe: Groupe) -> None:
+    """Dialogue pour choisir le périmètre des statistiques (complet, soldées ou non soldées)."""
+    if not groupe.depenses:
+        print("\n  Aucune dépense enregistrée. Statistiques indisponibles.")
+        return
+
+    nb_total = len(groupe.depenses)
+    nb_soldees = sum(1 for d in groupe.depenses if d.soldee)
+    nb_non_soldees = nb_total - nb_soldees
+
+    print(f"\n  [Groupe : {groupe.nom}] Périmètre des statistiques :")
+    print(f"  1. Historique complet — soldées et non soldées ({nb_total})")
+    print(f"  2. Dépenses soldées uniquement ({nb_soldees})")
+    print(f"  3. Dépenses non soldées uniquement ({nb_non_soldees})")
+
+    correspondance = {"1": "toutes", "2": "soldees", "3": "non_soldees"}
+    while True:
+        choix = input("  Votre choix [1] : ").strip() or "1"
+        if choix in correspondance:
+            break
+        print("  [!] Choix invalide : entrez 1, 2 ou 3.")
+
+    statut = correspondance[choix]
+    afficher_statistiques(groupe, statut=statut)
+
+    if (statut == "soldees" and nb_soldees == 0) or (statut == "non_soldees" and nb_non_soldees == 0):
+        return
+
+    rep = input("\n  Afficher aussi les graphiques Matplotlib ? (o/N) : ").strip().lower()
+    if rep in ("o", "oui"):
+        try:
+            chemin = tracer_statistiques(groupe, "statistiques.png", statut=statut)
+            print(f"  ✔ Graphiques enregistrés dans '{chemin}'.")
+        except (ImportError, ValueError) as e:
+            print(f"  [!] {e}")
 
 
 def dialogue_exporter(groupe: Groupe) -> None:

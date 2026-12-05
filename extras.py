@@ -90,16 +90,37 @@ def dessiner_barre_coloree(valeur: int, valeur_max: int,
     return _c("━" * pleines, couleur) + _c("─" * vide, GRIS)
 
 
-def _calculer_stats(groupe: Groupe) -> dict:
+_LIBELLES_STATUT = {
+    "toutes": "Historique complet",
+    "soldees": "Dépenses soldées uniquement",
+    "non_soldees": "Dépenses non soldées uniquement",
+}
+
+
+def _filtrer_depenses_statut(groupe: Groupe, statut: str = "toutes") -> list:
+    """Retourne les dépenses du groupe selon le filtre ('toutes', 'soldees', 'non_soldees')."""
+    if statut == "toutes":
+        return list(groupe.depenses)
+    if statut == "soldees":
+        return [d for d in groupe.depenses if d.soldee]
+    if statut == "non_soldees":
+        return [d for d in groupe.depenses if not d.soldee]
+    raise ValueError(
+        "Filtre de statut invalide : choisissez 'toutes', 'soldees' ou 'non_soldees'."
+    )
+
+
+def _calculer_stats(groupe: Groupe, statut: str = "toutes") -> dict:
     """Calcule toutes les statistiques (utilisé par le terminal ET par Matplotlib).
 
     Retourne un dict avec : total, paye (par membre), du (par membre),
-    categories, mois. Tous les montants sont en millimes.
+    categories, mois, depenses. Tous les montants sont en millimes.
     """
+    depenses = _filtrer_depenses_statut(groupe, statut)
     paye: dict[str, int] = {m.nom: 0 for m in groupe.membres}
     du: dict[str, int] = {m.nom: 0 for m in groupe.membres}
 
-    for d in groupe.depenses:
+    for d in depenses:
         m_p = trouver_membre(groupe, d.payeur)
         nom = m_p.nom if m_p else d.payeur.nom
         paye[nom] = paye.get(nom, 0) + d.montant
@@ -113,16 +134,17 @@ def _calculer_stats(groupe: Groupe) -> dict:
 
     categories: dict[str, int] = defaultdict(int)
     mois: dict[str, int] = defaultdict(int)
-    for d in groupe.depenses:
+    for d in depenses:
         categories[d.categorie.strip().capitalize() or "Général"] += d.montant
         mois[d.date[:7]] += d.montant
 
     return {
-        "total": sum(d.montant for d in groupe.depenses),
+        "total": sum(d.montant for d in depenses),
         "paye": paye,
         "du": du,
         "categories": dict(categories),
         "mois": dict(mois),
+        "depenses": depenses,
     }
 
 
@@ -134,31 +156,44 @@ def _pct_str(montant: int, total: int) -> str:
     return f"{dixieme // 10}.{dixieme % 10}%"
 
 
-def afficher_statistiques(groupe: Groupe) -> None:
+def afficher_statistiques(groupe: Groupe, statut: str = "toutes") -> None:
     """F13 : Affiche les statistiques détaillées dans un style sobre et structuré.
 
+    `statut` : 'toutes' (historique complet), 'soldees', ou 'non_soldees'.
     Les anciens membres (supprimés après règlement) restent visibles dans
-    « par membre » : les statistiques portent sur tout l'historique, donc les
-    totaux restent égaux à 100 %.
+    « par membre » : les statistiques portent sur les dépenses sélectionnées,
+    donc les totaux restent égaux à 100 %.
     """
-    if not groupe.depenses:
-        print("\n  Aucune dépense enregistrée. Statistiques indisponibles.")
+    s = _calculer_stats(groupe, statut=statut)
+    depenses = s["depenses"]
+    if not depenses:
+        precision = {"toutes": "", "soldees": " soldée", "non_soldees": " non soldée"}[statut]
+        print(f"\n  Aucune dépense{precision} enregistrée. Statistiques indisponibles.")
         return
 
-    s = _calculer_stats(groupe)
     total = s["total"]
-    nb = len(groupe.depenses)
-    nb_non_soldees = sum(1 for d in groupe.depenses if not d.soldee)
+    nb = len(depenses)
     moyenne = total // nb
     largeur = 78
     trait_haut = _c("─" * largeur, GRIS)
     sep_meta = _c(" │ ", GRIS)
+    libelle_filtre = _LIBELLES_STATUT[statut]
+
+    if statut == "toutes":
+        nb_non_soldees = sum(1 for d in depenses if not d.soldee)
+        detail_nb = _c(f"({nb_non_soldees} non soldée(s))", GRIS_LABEL)
+    else:
+        detail_nb = _c(f"sur {len(groupe.depenses)}", GRIS_LABEL)
 
     print("\n  " + trait_haut)
-    print("  " + _c(f"STATISTIQUES — GROUPE : {groupe.nom.upper()}", BLANC, gras=True))
     print(
-        f"  {_c('Dépenses :', GRIS_LABEL)} {_c(str(nb), BLANC, gras=True)} "
-        f"{_c(f'({nb_non_soldees} non soldée(s))', GRIS_LABEL)}"
+        "  "
+        + _c(f"STATISTIQUES — GROUPE : {groupe.nom.upper()}", BLANC, gras=True)
+        + "  "
+        + _c(f"[{libelle_filtre}]", ACCENT)
+    )
+    print(
+        f"  {_c('Dépenses :', GRIS_LABEL)} {_c(str(nb), BLANC, gras=True)} {detail_nb}"
         f"{sep_meta}{_c('Total :', GRIS_LABEL)} {_c(format_montant(total), BLANC, gras=True)}"
         f"{sep_meta}{_c('Moyenne :', GRIS_LABEL)} {_c(format_montant(moyenne), BLANC, gras=True)}"
     )
@@ -232,9 +267,10 @@ def afficher_statistiques(groupe: Groupe) -> None:
 
 
 def tracer_statistiques(groupe: Groupe, chemin: str = "statistiques.png",
-                        afficher: bool = True) -> str:
+                        afficher: bool = True, statut: str = "toutes") -> str:
     """F13 (bonus) : trace les statistiques avec Matplotlib (3 graphiques) et exporte un PNG.
 
+    `statut` : 'toutes' (historique complet), 'soldees', ou 'non_soldees'.
     - Par membre : barres groupées « payé » / « dû »
     - Par catégorie : barres horizontales avec pourcentage
     - Par mois : barres verticales
@@ -250,16 +286,19 @@ def tracer_statistiques(groupe: Groupe, chemin: str = "statistiques.png",
             "Matplotlib n'est pas installé. Installez-le avec : pip install matplotlib"
         ) from e
 
-    if not groupe.depenses:
-        raise ValueError("Aucune dépense enregistrée. Graphiques indisponibles.")
+    s = _calculer_stats(groupe, statut=statut)
+    if not s["depenses"]:
+        raise ValueError("Aucune dépense correspondante. Graphiques indisponibles.")
 
-    s = _calculer_stats(groupe)
     total = s["total"]
     tnd = lambda millimes: millimes / 1000          # millimes -> TND pour l'affichage
 
     fig, (ax1, ax2, ax3) = plt.subplots(1, 3, figsize=(16, 5))
-    fig.suptitle(f"Statistiques — {groupe.nom} (total : {format_montant(total)})",
-                 fontsize=14, fontweight="bold")
+    fig.suptitle(
+        f"Statistiques — {groupe.nom} [{_LIBELLES_STATUT[statut]}] "
+        f"(total : {format_montant(total)})",
+        fontsize=14, fontweight="bold",
+    )
 
     # 1) Par membre : payé vs dû (barres groupées)
     noms = sorted(s["paye"], key=str.casefold)

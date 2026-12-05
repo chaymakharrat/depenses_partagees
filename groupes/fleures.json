@@ -21,7 +21,7 @@
       ],
       "categorie": "Logement",
       "description": "Location appartement weekend aa",
-      "soldee": false
+      "soldee": true
     },
     {
       "id": 2,
@@ -36,7 +36,7 @@
       ],
       "categorie": "Courses",
       "description": "Courses supermarché",
-      "soldee": false
+      "soldee": true
     },
     {
       "id": 3,

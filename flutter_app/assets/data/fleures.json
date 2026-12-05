@@ -1,0 +1,84 @@
+{
+  "nom": "fleures",
+  "membres": [
+    "amina",
+    "salima",
+    "nouha",
+    "nedra"
+  ],
+  "prochain_id": 8,
+  "depenses": [
+    {
+      "id": 1,
+      "date": "2026-10-12",
+      "montant": 90000,
+      "payeur": "amina",
+      "beneficiaires": [
+        "amina",
+        "salima",
+        "nouha",
+        "nedra"
+      ],
+      "categorie": "Logement",
+      "description": "Location appartement weekend aa",
+      "soldee": false
+    },
+    {
+      "id": 2,
+      "date": "2026-10-15",
+      "montant": 95500,
+      "payeur": "salima",
+      "beneficiaires": [
+        "amina",
+        "salima",
+        "nouha",
+        "nedra"
+      ],
+      "categorie": "Courses",
+      "description": "Courses supermarché",
+      "soldee": false
+    },
+    {
+      "id": 3,
+      "date": "2026-10-28",
+      "montant": 50000,
+      "payeur": "nouha",
+      "beneficiaires": [
+        "amina",
+        "salima",
+        "nouha"
+      ],
+      "categorie": "Transport",
+      "description": "Essence et péage autoroute",
+      "soldee": false
+    },
+    {
+      "id": 4,
+      "date": "2026-11-05",
+      "montant": 120000,
+      "payeur": "amina",
+      "beneficiaires": [
+        "amina",
+        "salima",
+        "nouha",
+        "nedra"
+      ],
+      "categorie": "Restaurant",
+      "description": "Dîner poissons La Goulette",
+      "soldee": false
+    },
+    {
+      "id": 5,
+      "date": "2026-11-12",
+      "montant": 80000,
+      "payeur": "salima",
+      "beneficiaires": [
+        "nouha",
+        "nedra"
+      ],
+      "categorie": "Loisirs",
+      "description": "Billets de spectacle",
+      "soldee": false
+    }
+  ]
+}

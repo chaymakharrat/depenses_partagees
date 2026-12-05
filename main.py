@@ -29,6 +29,7 @@ from cli.dialogues_depenses import (
     dialogue_lister_depenses,
     dialogue_marquer_soldees,
     dialogue_modifier_depense,
+    dialogue_statistiques,
     dialogue_supprimer_depense,
 )
 from cli.dialogues_groupes import (
@@ -42,8 +43,6 @@ from cli.dialogues_groupes import (
 from cli.saisies import afficher_tableau_depenses  # réexporté pour compatibilité
 from extras import (
     afficher_bilan,
-    afficher_statistiques,
-    tracer_statistiques,
 )
 from noyau import (
     Groupe,
@@ -179,14 +178,7 @@ def boucle_principale() -> None:
                 afficher_bilan(groupe)
 
             elif choix == "13":
-                afficher_statistiques(groupe)
-                rep = input("\n  Afficher aussi les graphitlib ? (o/N) : ").strip().lower()
-                if rep in ("o", "oui"):
-                    try:
-                        chemin = tracer_statistiques(groupe, "statistiques.png")
-                        print(f"  ✔ Graphiques enregistrés dans '{chemin}'.")
-                    except (ImportError, ValueError) as e:
-                        print(f"  [!] {e}")
+                dialogue_statistiques(groupe)
 
             elif choix == "14":
                 dialogue_marquer_soldees(groupe)

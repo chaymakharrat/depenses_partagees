@@ -34,7 +34,7 @@ from noyau import (
 
 
 # ---------------------------------------------------------------------------
-# Icônes vectorielles SVG épurées
+# Icônes vectorielles SVG épurées -->IC_... est un petit dessin vectoriel (SVG)
 # ---------------------------------------------------------------------------
 def _svg(contenu: str) -> str:
     return ('<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">'
@@ -685,6 +685,26 @@ body {
     height: 280px;
     width: 100%;
 }
+.charts-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-top: 24px;
+    margin-bottom: 14px;
+}
+.chart-empty {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    color: var(--muted);
+    font-size: 0.9rem;
+    text-align: center;
+    padding: 16px;
+}
+.chart-empty[hidden] { display: none; }
 
 /* Outils & Tableau */
 .tools {
@@ -800,7 +820,7 @@ td.num {
 
 @media print {
     body { background: #fff !important; color: #000 !important; }
-    .navbar, .tabs-container, .tools, .btn-open-group { display: none !important; }
+    .navbar, .tabs-container, .tools, .charts-toolbar .seg, .btn-open-group { display: none !important; }
     .panel, .kpi { break-inside: avoid; border: 1px solid #ccc !important; box-shadow: none !important; }
     .plan-card { background: #fff !important; color: #000 !important; border: 1px solid #999 !important; box-shadow: none !important; }
     .plan-card .panel-title, .plan-card .panel-lede { color: #000 !important; }
@@ -844,12 +864,12 @@ _JS = """
         new Chart(el, fabrique());
     }
     function mk(id, fabrique) {
-        registre.push([id, fabrique]);
+        registre.push(function () { rendre(id, fabrique); });
         rendre(id, fabrique);
     }
     function reconstruireGraphiques() {
         themeCharts();
-        registre.forEach(function (r) { rendre(r[0], r[1]); });
+        registre.forEach(function (fn) { fn(); });
     }
 
     // 2. Thème Sombre / Clair avec mémorisation localStorage
@@ -895,65 +915,169 @@ _JS = """
         });
     });
 
-    // 4. Initialisation des graphiques Chart.js
+    // 4. Initialisation des graphiques Chart.js avec filtre (complet / soldées / non soldées)
+    const COMP_LABELS = __COMP_LABELS__;
+    const COMP_STATS = __COMP_STATS__;
+    const COMP_META = __COMP_META__;
+    const GROUP_STATS = __GROUP_STATS__;
+    let compStatut = 'all';
+    const groupStatut = {};
+
+    function toggleEmpty(canvasId, vide) {
+        const canvas = document.getElementById(canvasId);
+        if (!canvas) return;
+        const box = canvas.parentElement;
+        const empty = box ? box.querySelector('.chart-empty') : null;
+        if (vide) {
+            const ancien = Chart.getChart(canvas);
+            if (ancien) ancien.destroy();
+            canvas.hidden = true;
+            if (empty) empty.hidden = false;
+        } else {
+            canvas.hidden = false;
+            if (empty) empty.hidden = true;
+        }
+    }
+
     if (typeof Chart !== 'undefined') {
         Chart.defaults.font.family = '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
         themeCharts();
 
-        // Graphiques comparatifs
-        mk('compBarChart', function () {
-            return {
-                type: 'bar',
-                data: {
-                    labels: __COMP_LABELS__,
-                    datasets: [{
-                        label: 'Total dépensé (TND)',
-                        data: __COMP_DATA__,
-                        backgroundColor: css('--brand'),
-                        borderRadius: 6
-                    }]
-                },
-                options: {
-                    responsive: true,
-                    maintainAspectRatio: false,
-                    plugins: { legend: { display: false } },
-                    scales: {
-                        y: { beginAtZero: true },
-                        x: { grid: { display: false } }
+        function rendreOverview() {
+            const data = COMP_STATS[compStatut] || [];
+            const meta = COMP_META[compStatut] || { count: 0, total: '0,000 TND' };
+            const resume = document.querySelector('.chart-resume[data-scope="overview"]');
+            if (resume) resume.textContent = meta.count + ' dépense(s) • Total : ' + meta.total;
+
+            const vide = meta.count === 0;
+            toggleEmpty('compBarChart', vide);
+            toggleEmpty('compPieChart', vide);
+            if (vide) return;
+
+            rendre('compBarChart', function () {
+                return {
+                    type: 'bar',
+                    data: {
+                        labels: COMP_LABELS,
+                        datasets: [{
+                            label: 'Total dépensé (TND)',
+                            data: data,
+                            backgroundColor: css('--brand'),
+                            borderRadius: 6
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: { legend: { display: false } },
+                        scales: {
+                            y: { beginAtZero: true },
+                            x: { grid: { display: false } }
+                        }
                     }
-                }
+                };
+            });
+
+            rendre('compPieChart', function () {
+                return {
+                    type: 'doughnut',
+                    data: {
+                        labels: COMP_LABELS,
+                        datasets: [{
+                            data: data,
+                            backgroundColor: palette(),
+                            borderColor: css('--surface'),
+                            borderWidth: 2
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: { legend: { position: 'bottom' } }
+                    }
+                };
+            });
+        }
+
+        function rendreGroupe(idx) {
+            const statut = groupStatut[idx] || 'all';
+            const st = (GROUP_STATS[idx] && GROUP_STATS[idx][statut]) || {
+                count: 0, total: '0,000 TND',
+                cat_labels: [], cat_values: [],
+                mois_labels: [], mois_values: []
             };
+            const resume = document.querySelector('.chart-resume[data-group="' + idx + '"]');
+            if (resume) resume.textContent = st.count + ' dépense(s) • Total : ' + st.total;
+
+            const vide = st.count === 0;
+            toggleEmpty('catChart_' + idx, vide);
+            toggleEmpty('moisChart_' + idx, vide);
+            if (vide) return;
+
+            rendre('catChart_' + idx, function () {
+                return {
+                    type: 'doughnut',
+                    data: {
+                        labels: st.cat_labels,
+                        datasets: [{
+                            data: st.cat_values,
+                            backgroundColor: palette(),
+                            borderColor: css('--surface'),
+                            borderWidth: 2
+                        }]
+                    },
+                    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom' } } }
+                };
+            });
+
+            rendre('moisChart_' + idx, function () {
+                return {
+                    type: 'bar',
+                    data: {
+                        labels: st.mois_labels,
+                        datasets: [{ label: 'Dépensé', data: st.mois_values, backgroundColor: css('--brand'), borderRadius: 6 }]
+                    },
+                    options: {
+                        responsive: true, maintainAspectRatio: false,
+                        plugins: { legend: { display: false } },
+                        scales: { y: { beginAtZero: true }, x: { grid: { display: false } } }
+                    }
+                };
+            });
+        }
+
+        registre.push(rendreOverview);
+        rendreOverview();
+        Object.keys(GROUP_STATS).forEach(function (idx) {
+            groupStatut[idx] = 'all';
+            registre.push(function () { rendreGroupe(idx); });
+            rendreGroupe(idx);
         });
 
-        mk('compPieChart', function () {
-            return {
-                type: 'doughnut',
-                data: {
-                    labels: __COMP_LABELS__,
-                    datasets: [{
-                        data: __COMP_DATA__,
-                        backgroundColor: palette(),
-                        borderColor: css('--surface'),
-                        borderWidth: 2
-                    }]
-                },
-                options: {
-                    responsive: true,
-                    maintainAspectRatio: false,
-                    plugins: { legend: { position: 'bottom' } }
-                }
-            };
+        document.querySelectorAll('.chart-seg').forEach(function (seg) {
+            const btns = seg.querySelectorAll('button');
+            btns.forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    btns.forEach(function (x) { x.setAttribute('aria-pressed', x === btn ? 'true' : 'false'); });
+                    const st = btn.dataset.statut || 'all';
+                    if (seg.dataset.scope === 'overview') {
+                        compStatut = st;
+                        rendreOverview();
+                    } else if (seg.dataset.group !== undefined) {
+                        const idx = seg.dataset.group;
+                        groupStatut[idx] = st;
+                        rendreGroupe(idx);
+                    }
+                });
+            });
         });
-
-        // Graphiques individuels par groupe
-        __GROUP_CHARTS_INIT__
     }
 
     // 5. Recherche et filtrage en direct dans chaque groupe
     document.querySelectorAll('.tab-pane').forEach(function (pane) {
         const search = pane.querySelector('.search-input');
         const rows = pane.querySelectorAll('tbody tr');
-        const buttons = pane.querySelectorAll('.seg button');
+        const buttons = pane.querySelectorAll('.tools .seg button');
         const compteur = pane.querySelector('.compteur-texte');
         let filtreStatut = 'all';
 
@@ -1009,6 +1133,30 @@ def charger_tous_les_groupes(dossier_groupes: str = "groupes", groupe_actif: Gro
     return sorted(groupes_dict.values(), key=lambda g: g.nom.casefold())
 
 
+def _agreger_depenses_web(depenses_liste: list) -> dict:
+    """Agrège une liste de dépenses par catégorie et par mois pour les graphiques Web."""
+    par_cat = defaultdict(int)
+    par_mois = defaultdict(int)
+    for d in depenses_liste:
+        par_cat[d.categorie.strip().capitalize() or "Général"] += d.montant
+        par_mois[d.date[:7]] += d.montant
+
+    cat_labels = list(par_cat.keys())
+    cat_values = [par_cat[c] / 1000 for c in cat_labels]
+    mois_keys = sorted(par_mois.keys())
+    mois_labels = [_fmt_mois(m) for m in mois_keys]
+    mois_values = [par_mois[m] / 1000 for m in mois_keys]
+    total = sum(d.montant for d in depenses_liste)
+    return {
+        "count": len(depenses_liste),
+        "total": format_montant(total),
+        "cat_labels": cat_labels,
+        "cat_values": cat_values,
+        "mois_labels": mois_labels,
+        "mois_values": mois_values,
+    }
+
+
 def generer_dashboard_html(groupe_ou_liste, nom_groupe_actif: str = "", dossier_groupes: str = "groupes") -> str:
     """Génère un tableau de bord Web complet avec vue comparative multi-groupes et onglets détaillés."""
     if isinstance(groupe_ou_liste, Groupe):
@@ -1031,7 +1179,9 @@ def generer_dashboard_html(groupe_ou_liste, nom_groupe_actif: str = "", dossier_
     nb_global_virements = 0
 
     group_labels = []
-    group_totals_tnd = []
+    comp_stats = {"all": [], "soldee": [], "non": []}
+    comp_counts = {"all": 0, "soldee": 0, "non": 0}
+    comp_totals = {"all": 0, "soldee": 0, "non": 0}
     cards_comparatif_html = ""
     table_comparatif_html = ""
 
@@ -1040,13 +1190,24 @@ def generer_dashboard_html(groupe_ou_liste, nom_groupe_actif: str = "", dossier_
         virements_g = regler(soldes_g)
         nb_global_virements += len(virements_g)
         total_g = sum(d.montant for d in g.depenses)
+        total_soldees_g = sum(d.montant for d in g.depenses if d.soldee)
+        total_non_soldees_g = total_g - total_soldees_g
         non_soldees_g = sum(1 for d in g.depenses if not d.soldee)
+        soldees_g = len(g.depenses) - non_soldees_g
         equilibre_g = verifier_soldes(soldes_g)
         badge_eq = ('<span class="pill ok">' + IC_CHECK + ' Équilibré</span>'
                     if equilibre_g else '<span class="pill ko">' + IC_X + ' Déséquilibré</span>')
 
         group_labels.append(g.nom)
-        group_totals_tnd.append(total_g / 1000)
+        comp_stats["all"].append(total_g / 1000)
+        comp_stats["soldee"].append(total_soldees_g / 1000)
+        comp_stats["non"].append(total_non_soldees_g / 1000)
+        comp_counts["all"] += len(g.depenses)
+        comp_counts["soldee"] += soldees_g
+        comp_counts["non"] += non_soldees_g
+        comp_totals["all"] += total_g
+        comp_totals["soldee"] += total_soldees_g
+        comp_totals["non"] += total_non_soldees_g
 
         membres_str = ", ".join(m.nom for m in g.membres) if g.membres else "Aucun membre"
 
@@ -1099,7 +1260,7 @@ def generer_dashboard_html(groupe_ou_liste, nom_groupe_actif: str = "", dossier_
     </button>"""
 
     group_panes_html = ""
-    group_charts_js = []
+    group_stats_dict = {}
 
     for idx, g in enumerate(groupes):
         is_active = (len(groupes) == 1 or g.nom.casefold() == nom_groupe_actif.casefold())
@@ -1117,14 +1278,12 @@ def generer_dashboard_html(groupe_ou_liste, nom_groupe_actif: str = "", dossier_
         nb_non_soldees = sum(1 for d in g.depenses if not d.soldee)
         nb_soldees = len(g.depenses) - nb_non_soldees
 
-        # Catégories & Mois
-        par_cat = defaultdict(int)
-        for d in g.depenses:
-            par_cat[d.categorie.strip().capitalize() or "Général"] += d.montant
-
-        par_mois = defaultdict(int)
-        for d in g.depenses:
-            par_mois[d.date[:7]] += d.montant
+        # Agrégations graphiques par périmètre (complet, soldées, non soldées)
+        group_stats_dict[str(idx)] = {
+            "all": _agreger_depenses_web(g.depenses),
+            "soldee": _agreger_depenses_web([d for d in g.depenses if d.soldee]),
+            "non": _agreger_depenses_web([d for d in g.depenses if not d.soldee]),
+        }
 
         # Payé / Dû
         paye_membre = {m.nom: 0 for m in g.membres}
@@ -1159,7 +1318,7 @@ def generer_dashboard_html(groupe_ou_liste, nom_groupe_actif: str = "", dossier_
                 <div class="actor">{_avatar(nom)}<span>{esc(str(nom))}</span></div>
                 <div class="solde-track">{barre}</div>
                 <div class="solde-val {classe}">{signe}{format_montant(solde)}</div>
-                <div class="solde-detail">A avancé {format_montant(paye)} et doit {format_montant(du)}.</div>
+                <div class="solde-detail">Reste à régler : a avancé {format_montant(paye)} et doit {format_montant(du)}.</div>
             </li>"""
 
         # Plan de règlement HTML
@@ -1204,37 +1363,6 @@ def generer_dashboard_html(groupe_ou_liste, nom_groupe_actif: str = "", dossier_
                 <td class="num">{format_montant(d.montant)}</td>
                 <td>{stat_pill}</td>
             </tr>"""
-
-        # JS Graphiques du groupe
-        cat_labels = list(par_cat.keys())
-        cat_values = [v / 1000 for v in par_cat.values()]
-        mois_labels = sorted(par_mois.keys())
-        mois_values = [par_mois[m] / 1000 for m in mois_labels]
-
-        group_charts_js.append(f"""
-        mk('catChart_{idx}', function () {{
-            return {{
-                type: 'doughnut',
-                data: {{
-                    labels: {json.dumps(cat_labels, ensure_ascii=False)},
-                    datasets: [{{ data: {json.dumps(cat_values)}, backgroundColor: palette(), borderColor: css('--surface'), borderWidth: 2 }}]
-                }},
-                options: {{ responsive: true, maintainAspectRatio: false, plugins: {{ legend: {{ position: 'bottom' }} }} }}
-            }};
-        }});
-        mk('moisChart_{idx}', function () {{
-            return {{
-                type: 'bar',
-                data: {{
-                    labels: {json.dumps([_fmt_mois(m) for m in mois_labels], ensure_ascii=False)},
-                    datasets: [{{ label: 'Dépensé', data: {json.dumps(mois_values)}, backgroundColor: css('--brand'), borderRadius: 6 }}]
-                }},
-                options: {{
-                    responsive: true, maintainAspectRatio: false, plugins: {{ legend: {{ display: false }} }},
-                    scales: {{ y: {{ beginAtZero: true }}, x: {{ grid: {{ display: false }} }} }}
-                }}
-            }};
-        }});""")
 
         badge_groupe_eq = ('<span class="pill ok">' + IC_CHECK + ' Équilibré</span>'
                            if equilibre else '<span class="pill ko">' + IC_X + ' Déséquilibré</span>')
@@ -1296,14 +1424,32 @@ def generer_dashboard_html(groupe_ou_liste, nom_groupe_actif: str = "", dossier_
                 </div>
             </div>
 
-            <div class="charts-grid" style="margin-top:24px;">
+            <div class="charts-toolbar">
+                <div>
+                    <h2 class="panel-title">Analyse des dépenses</h2>
+                    <p class="panel-lede chart-resume" data-group="{idx}">{len(g.depenses)} dépense(s) • Total : {format_montant(total_g)}</p>
+                </div>
+                <div class="seg chart-seg" role="group" data-group="{idx}">
+                    <button type="button" data-statut="all" aria-pressed="true">Historique complet ({len(g.depenses)})</button>
+                    <button type="button" data-statut="soldee" aria-pressed="false">Soldées ({nb_soldees})</button>
+                    <button type="button" data-statut="non" aria-pressed="false">Non soldées ({nb_non_soldees})</button>
+                </div>
+            </div>
+
+            <div class="charts-grid">
                 <div class="panel">
                     <div class="panel-head"><h2 class="panel-title">Dépenses par catégorie</h2></div>
-                    <div class="chart-box"><canvas id="catChart_{idx}"></canvas></div>
+                    <div class="chart-box">
+                        <canvas id="catChart_{idx}"></canvas>
+                        <div class="chart-empty" hidden>Aucune dépense pour ce filtre.</div>
+                    </div>
                 </div>
                 <div class="panel">
                     <div class="panel-head"><h2 class="panel-title">Évolution par mois</h2></div>
-                    <div class="chart-box"><canvas id="moisChart_{idx}"></canvas></div>
+                    <div class="chart-box">
+                        <canvas id="moisChart_{idx}"></canvas>
+                        <div class="chart-empty" hidden>Aucune dépense pour ce filtre.</div>
+                    </div>
                 </div>
             </div>
 
@@ -1342,10 +1488,15 @@ def generer_dashboard_html(groupe_ou_liste, nom_groupe_actif: str = "", dossier_
         </section>"""
 
     # Assemblage JavaScript
+    comp_meta = {
+        k: {"count": comp_counts[k], "total": format_montant(comp_totals[k])}
+        for k in ("all", "soldee", "non")
+    }
     js_content = (_JS
                   .replace("__COMP_LABELS__", json.dumps(group_labels, ensure_ascii=False))
-                  .replace("__COMP_DATA__", json.dumps(group_totals_tnd))
-                  .replace("__GROUP_CHARTS_INIT__", "\n".join(group_charts_js)))
+                  .replace("__COMP_STATS__", json.dumps(comp_stats))
+                  .replace("__COMP_META__", json.dumps(comp_meta, ensure_ascii=False))
+                  .replace("__GROUP_STATS__", json.dumps(group_stats_dict, ensure_ascii=False)))
 
     # Vue Comparatif (si plusieurs groupes ou par défaut)
     overview_pane_html = f"""
@@ -1381,14 +1532,32 @@ def generer_dashboard_html(groupe_ou_liste, nom_groupe_actif: str = "", dossier_
             </div>
         </div>
 
-        <div class="charts-grid" style="margin-top:24px;">
+        <div class="charts-toolbar">
+            <div>
+                <h2 class="panel-title">Analyse globale</h2>
+                <p class="panel-lede chart-resume" data-scope="overview">{comp_counts["all"]} dépense(s) • Total : {format_montant(comp_totals["all"])}</p>
+            </div>
+            <div class="seg chart-seg" role="group" data-scope="overview">
+                <button type="button" data-statut="all" aria-pressed="true">Historique complet ({comp_counts["all"]})</button>
+                <button type="button" data-statut="soldee" aria-pressed="false">Soldées ({comp_counts["soldee"]})</button>
+                <button type="button" data-statut="non" aria-pressed="false">Non soldées ({comp_counts["non"]})</button>
+            </div>
+        </div>
+
+        <div class="charts-grid">
             <div class="panel">
                 <div class="panel-head"><h2 class="panel-title">Dépenses par Groupe (TND)</h2></div>
-                <div class="chart-box"><canvas id="compBarChart"></canvas></div>
+                <div class="chart-box">
+                    <canvas id="compBarChart"></canvas>
+                    <div class="chart-empty" hidden>Aucune dépense pour ce filtre.</div>
+                </div>
             </div>
             <div class="panel">
                 <div class="panel-head"><h2 class="panel-title">Part de chaque Groupe</h2></div>
-                <div class="chart-box"><canvas id="compPieChart"></canvas></div>
+                <div class="chart-box">
+                    <canvas id="compPieChart"></canvas>
+                    <div class="chart-empty" hidden>Aucune dépense pour ce filtre.</div>
+                </div>
             </div>
         </div>
 
@@ -1465,12 +1634,12 @@ def generer_dashboard_html(groupe_ou_liste, nom_groupe_actif: str = "", dossier_
 """
     return html
 
-
+#! À chaque fois que tu choisis l'option 14, tout l'ancien contenu de dashboard.html est effacé
 def exporter_dashboard_html(groupe_ou_liste, chemin: str = "dashboard.html", ouvrir: bool = True, dossier_groupes: str = "groupes") -> str:
     """F14 BONUS : Exporte le dashboard HTML multi-groupes et l'ouvre dans le navigateur web."""
-    html = generer_dashboard_html(groupe_ou_liste, dossier_groupes=dossier_groupes)
-    with open(chemin, "w", encoding="utf-8") as f:
-        f.write(html)
+    html = generer_dashboard_html(groupe_ou_liste, dossier_groupes=dossier_groupes) #fabrique le texte HTML en mémoire
+    with open(chemin, "w", encoding="utf-8") as f: #prends une feuille vide au nom de dashboard.html
+        f.write(html) #écris sur la feuille tout le texte contenu dans la variable html
     if ouvrir:
-        webbrowser.open("file://" + os.path.abspath(chemin))
+        webbrowser.open("file://" + os.path.abspath(chemin)) #transforme "dashboard.html" en chemin complet
     return chemin
