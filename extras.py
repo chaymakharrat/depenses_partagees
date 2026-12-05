@@ -8,7 +8,7 @@ Fonctionnalités :
           par catégorie (avec %), par mois ; barres COLORÉES dans le terminal.
           tracer_statistiques()   — mêmes statistiques en figure Matplotlib
                                     (3 graphiques + export PNG).
-    F14 : generer_bilan_texte()  — synthèse complète (soldes + virements)
+    F15 : generer_bilan_texte()  — synthèse complète (soldes + virements)
           afficher_bilan()       — affichage à l'écran
           exporter_bilan_txt()   — export en fichier .txt
           exporter_bilan_csv()   — export en fichier .csv (UTF-8 avec BOM)
@@ -279,7 +279,8 @@ def tracer_statistiques(groupe: Groupe, chemin: str = "statistiques.png",
     try:
         import matplotlib
         if not afficher:
-            matplotlib.use("Agg")      # pas de fenêtre : on écrit seulement le fichier
+            #avec Agg, Matplotlib dessine en mémoire et enregistre seulement une image PNG, sans ouvrir de fenêtre
+            matplotlib.use("Agg")
         import matplotlib.pyplot as plt
     except ImportError as e:
         raise ImportError(
@@ -293,6 +294,8 @@ def tracer_statistiques(groupe: Groupe, chemin: str = "statistiques.png",
     total = s["total"]
     tnd = lambda millimes: millimes / 1000          # millimes -> TND pour l'affichage
 
+    #ax1, ax2, ax3 = 3 cases côte à côte (1 ligne, 3 colonnes), chacune contient un graphique
+    #figsize=(16, 5) = largeur 16, hauteur 5 (en pouces)
     fig, (ax1, ax2, ax3) = plt.subplots(1, 3, figsize=(16, 5))
     fig.suptitle(
         f"Statistiques — {groupe.nom} [{_LIBELLES_STATUT[statut]}] "
@@ -306,20 +309,31 @@ def tracer_statistiques(groupe: Groupe, chemin: str = "statistiques.png",
     larg = 0.38
     paye = [tnd(s["paye"][n]) for n in noms]
     du = [tnd(s["du"].get(n, 0)) for n in noms]
+    # Dessine les barres des montants payés, décalées vers la gauche pour chaque membre.
     b1 = ax1.bar([p - larg / 2 for p in pos], paye, larg, label="Payé", color="#2a9d8f")
+    # Dessine les barres des montants dus, décalées vers la droite à côté des montants payés.
+    #les barres sont verticales, donc on utilise ax1.bar() avec les positions x et les hauteurs y
     b2 = ax1.bar([p + larg / 2 for p in pos], du, larg, label="Dû", color="#e76f51")
+    # Affiche la valeur de chaque barre « Payé » avec une décimale et une petite police.
     ax1.bar_label(b1, fmt="%.1f", fontsize=8)
+    # Affiche la valeur de chaque barre « Dû » avec une décimale et une petite police.
     ax1.bar_label(b2, fmt="%.1f", fontsize=8)
+    # Place un repère horizontal à chaque position de membre.
     ax1.set_xticks(pos)
+    # Affiche le nom des membres sous les barres, incliné pour éviter les chevauchements.
     ax1.set_xticklabels(noms, rotation=30, ha="right")
+    # Indique que l'axe vertical représente des montants en dinars tunisiens.
     ax1.set_ylabel("TND")
+    # Donne un titre au graphique des montants par membre.
     ax1.set_title("Par membre")
+    # Affiche la légende qui distingue les montants payés et dus.
     ax1.legend()
 
     # 2) Par catégorie : barres horizontales + pourcentage
     cats = sorted(s["categories"].items(), key=lambda x: x[1])      # petit -> grand
     valeurs_c = [tnd(m) for _, m in cats]
     couleurs = [plt.cm.tab10(i % 10) for i in range(len(cats))]
+    # Dessine les barres horizontales pour chaque catégorie avec les couleurs spécifiées.==>barh
     barres = ax2.barh([c for c, _ in cats], valeurs_c, color=couleurs, edgecolor="black")
     ax2.bar_label(barres, labels=[f"{v:.1f}  ({_pct_str(m, total)})"
                                   for v, (_, m) in zip(valeurs_c, cats)], fontsize=8, padding=3)
@@ -329,16 +343,22 @@ def tracer_statistiques(groupe: Groupe, chemin: str = "statistiques.png",
 
     # 3) Par mois : barres verticales
     mois = sorted(s["mois"])
+    # Récupère le total de chaque mois, dans le même ordre que la liste « mois ».
     valeurs_m = [tnd(s["mois"][m]) for m in mois]
+    # Dessine une barre par mois : contrairement au graphique des membres, il n'y a qu'une série à afficher.
     b3 = ax3.bar(mois, valeurs_m, color="#457b9d", edgecolor="black")
     ax3.bar_label(b3, fmt="%.1f", fontsize=8)
     ax3.set_ylabel("TND")
     ax3.set_title("Par mois")
+    #incline de 45° les textes sous l'axe horizontal
     ax3.tick_params(axis="x", rotation=45)
-
+    # 1. on arrange la mise en page
     fig.tight_layout()
+    #chemin : le nom du fichier, ici "statistiques.png"-->enregistre la figure dans le fichier PNG avec une résolution de 200 dpi
     fig.savefig(chemin, dpi=200)
     if afficher:
+        #ici matplotlib va afficher la figure dans une fenêtre interactive
+        #il itulise son backend interactif (probablement TkAgg ou QtAgg) et affiche la fenêtre
         plt.show()
     else:
         plt.close(fig)
@@ -415,7 +435,7 @@ def exporter_bilan_csv(groupe: Groupe, chemin: str = "bilan.csv") -> str:
     virements = regler(soldes)
 
     with open(chemin, "w", newline="", encoding="utf-8-sig") as f:
-        writer = csv.writer(f)
+        writer = csv.writer(f, delimiter=";")
         writer.writerow(["Section", "Membre / Débiteur", "Créditeur",
                          "Montant (millimes)", "Montant formaté"])
         for nom, solde in sorted(soldes.items(), key=lambda x: x[0].casefold()):

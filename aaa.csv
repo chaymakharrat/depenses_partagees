@@ -1,0 +1,8 @@
+﻿Section;Membre / Débiteur;Créditeur;Montant (millimes);Montant formaté
+Solde;amina;;73333;73,333 TND
+Solde;nedra;;-70000;-70,000 TND
+Solde;nouha;;-36667;-36,667 TND
+Solde;salima;;33334;33,334 TND
+Virement;nedra;amina;70000;70,000 TND
+Virement;nouha;salima;33334;33,334 TND
+Virement;nouha;amina;3333;3,333 TND

@@ -3,6 +3,7 @@
 """Dialogues de gestion des dépenses, filtrage, règlement et export dans le terminal."""
 
 from datetime import datetime
+from pathlib import Path
 
 from cli.config import FICHIER_JSON
 from cli.saisies import (
@@ -235,6 +236,7 @@ def dialogue_statistiques(groupe: Groupe) -> None:
         print("  [!] Choix invalide : entrez 1, 2 ou 3.")
 
     statut = correspondance[choix]
+    #dans extras.py, la fonction afficher_statistiques() prend un paramètre "statut" pour filtrer les dépenses à afficher dans les statistiques. Le paramètre "statut" peut être "toutes", "soldees" ou "non_soldees". En fonction du choix de l'utilisateur, on appelle cette fonction avec le statut approprié pour afficher les statistiques correspondantes.
     afficher_statistiques(groupe, statut=statut)
 
     if (statut == "soldees" and nb_soldees == 0) or (statut == "non_soldees" and nb_non_soldees == 0):
@@ -261,10 +263,12 @@ def dialogue_exporter(groupe: Groupe) -> None:
         print("  [!] Choix invalide : entrez 1 ou 2.")
 
     if choix == "2":
-        chemin = input("  Nom du fichier [bilan.txt] : ").strip() or "bilan.txt"
+        chemin = input("  Nom du fichier [bilan.txt] (extension ajoutée automatiquement) : ").strip() or "bilan.txt"
+        chemin = str(Path(chemin).with_suffix(".txt"))
         exporter_bilan_txt(groupe, chemin)
         print(f"  ✔ Bilan TXT pour '{groupe.nom}' exporté dans '{chemin}'.")
     else:
-        chemin = input("  Nom du fichier [bilan.csv] : ").strip() or "bilan.csv"
+        chemin = input("  Nom du fichier [bilan.csv] (extension ajoutée automatiquement) : ").strip() or "bilan.csv"
+        chemin = str(Path(chemin).with_suffix(".csv"))
         exporter_bilan_csv(groupe, chemin)
         print(f"  ✔ Bilan CSV pour '{groupe.nom}' exporté dans '{chemin}'.")
