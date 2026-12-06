@@ -75,16 +75,21 @@ def dialogue_modifier_depense(groupe: Groupe) -> None:
         return
 
     afficher_tableau_depenses(groupe.depenses, groupe.nom)
-    try:
-        dep_id = int(input("  ID de la dépense à modifier : ").strip())
-    except ValueError:
-        print("  ID invalide.")
-        return
-
-    dep = next((d for d in groupe.depenses if d.id == dep_id), None)
-    if not dep:
-        print(f"  Dépense #{dep_id} introuvable.")
-        return
+    while True:
+        saisie = input("  ID de la dépense à modifier (Entrée pour annuler) : ").strip()
+        if not saisie:
+            print("  Annulé.")
+            return
+        try:
+            dep_id = int(saisie)
+        except ValueError:
+            print("  ID invalide. Réessayez.")
+            continue
+        dep = next((d for d in groupe.depenses if d.id == dep_id), None)
+        if dep is None:
+            print(f"  Dépense #{dep_id} introuvable. Réessayez.")
+            continue
+        break
 
     membres = lister_membres(groupe)
     if not membres:
@@ -120,18 +125,40 @@ def dialogue_modifier_depense(groupe: Groupe) -> None:
 
 
 def dialogue_supprimer_depense(groupe: Groupe) -> None:
-    """Dialogue pour supprimer une dépense."""
+    """Dialogue pour supprimer une dépense soldée."""
     print(f"\n  [Groupe : {groupe.nom}] Supprimer une dépense")
-    if not groupe.depenses:
-        print(f"  Aucune dépense à supprimer dans le groupe '{groupe.nom}'.")
+    depenses_soldees = [dep for dep in groupe.depenses if dep.soldee]
+    if not depenses_soldees:
+        print(f"  Aucune dépense soldée à supprimer dans le groupe '{groupe.nom}'.")
         return
-    afficher_tableau_depenses(groupe.depenses, groupe.nom)
-    try:
-        dep_id = int(input("  ID de la dépense à supprimer : ").strip())
-    except ValueError:
-        print("  ID invalide.")
+    afficher_tableau_depenses(depenses_soldees, groupe.nom)
+    while True:
+        saisie = input("  ID de la dépense à supprimer (Entrée pour annuler) : ").strip()
+        if not saisie:
+            print("  Annulé.")
+            return
+        try:
+            dep_id = int(saisie)
+        except ValueError:
+            print("  ID invalide. Réessayez.")
+            continue
+        dep = next((dep for dep in groupe.depenses if dep.id == dep_id), None)
+        if dep is None:
+            print(f"  Dépense #{dep_id} introuvable. Réessayez.")
+            continue
+        if not dep.soldee:
+            print(f"  Impossible de supprimer la dépense #{dep_id} : elle n'est pas soldée. Réessayez.")
+            continue
+        break
+
+    confirmation = input(
+        f"  Confirmer la suppression de la dépense #{dep.id} ({format_montant(dep.montant)}) ? (o/N) : "
+    ).strip().lower()
+    if confirmation not in ("o", "oui"):
+        print("  Annulé.")
         return
-    dep = supprimer_depense(groupe, dep_id)
+
+    supprimer_depense(groupe, dep_id)
     sauvegarder_groupe(groupe, FICHIER_JSON)
     print(f"  ✔ Dépense #{dep.id} ({format_montant(dep.montant)}) supprimée du groupe '{groupe.nom}'.")
 

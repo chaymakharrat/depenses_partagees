@@ -180,6 +180,25 @@ def test_suppression_autorisee_apres_reglement():
     print("✔ Test 6 : Suppression autorisée après règlement des dépenses.")
 
 
+def test_suppression_depense_uniquement_si_soldee():
+    """Une dépense non soldée reste intacte ; une dépense soldée peut être supprimée."""
+    g = creer_groupe("Suppression dépense")
+    ajouter_membre(g, "Ali")
+    dep = ajouter_depense(g, "2026-11-06", 10000, "Ali", ["Ali"])
+
+    try:
+        supprimer_depense(g, dep.id)
+        assert False, "La suppression d'une dépense non soldée aurait dû être refusée"
+    except ValueError as e:
+        assert "pas soldée" in str(e)
+    assert g.depenses == [dep], "La dépense non soldée doit rester dans le groupe"
+
+    assert marquer_soldees(g) == 1
+    assert supprimer_depense(g, dep.id) is dep
+    assert not g.depenses
+    print("✔ Suppression de dépense autorisée uniquement après règlement.")
+
+
 def test_validations_date_montant_membres():
     """Test 7 : Rejet des dates invalides, montants ≤ 0 et membres inconnus."""
     g = creer_groupe("Test Validations")
@@ -401,9 +420,9 @@ def test_methodes_groupe():
     s = g.calculer_soldes()
     assert s["Ali"] == 40000 - 20000 - 25000 and g.somme_nulle()
 
+    assert g.marquer_soldees() == 2
     g.supprimer_depense(d2.id)
     assert len(g.depenses) == 1
-    assert g.marquer_soldees() == 1
     g.supprimer_membre("Sara")
     assert g.lister_membres() == ["Ali"]
     print("✔ Test 14 : Méthodes de la classe Groupe validées.")
@@ -450,6 +469,7 @@ def lancer_tous_les_tests() -> None:
         test_doublon_nom_refuse,
         test_suppression_refusee_si_depense_non_soldee,
         test_suppression_autorisee_apres_reglement,
+        test_suppression_depense_uniquement_si_soldee,
         test_validations_date_montant_membres,
         test_fermetures_filtrage,
         test_sauvegarde_chargement_json,

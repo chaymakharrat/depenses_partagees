@@ -554,9 +554,14 @@ def modifier_depense(
 
 
 def supprimer_depense(groupe: Groupe, depense_id: int) -> Depense:
-    """F7 : Supprime une dépense par son identifiant."""
+    """F7 : Supprime une dépense soldée par son identifiant."""
     for i, d in enumerate(groupe.depenses):
         if d.id == depense_id:
+            if not d.soldee:
+                raise ValueError(
+                    f"Impossible de supprimer la dépense #{depense_id} : "
+                    "elle n'est pas soldée."
+                )
             return groupe.depenses.pop(i)
     raise ValueError(f"Dépense #{depense_id} introuvable.")
 
