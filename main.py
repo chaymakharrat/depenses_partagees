@@ -101,6 +101,7 @@ def afficher_menu(groupe: Groupe) -> None:
 def boucle_principale() -> None:
     """Boucle principale : charge les données, affiche le menu, gère les actions."""
     dossier_groupes = os.path.join(REPERTOIRE_COURANT, "groupes")
+    #si le dossier existe cv sinon crer le 
     os.makedirs(dossier_groupes, exist_ok=True)
 
     # Chargement ou création du groupe

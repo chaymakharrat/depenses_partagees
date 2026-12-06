@@ -56,7 +56,7 @@ def afficher_tableau_depenses(depenses: list, nom_groupe: str = "") -> None:
             statut,
             d.soldee,
         ))
-
+    #pour chaque ligne elle calcule le nombre de caractère max pour le prendre longeur de la colonne
     w_id      = max(len("ID"),            *(len(r[0]) for r in lignes_raw))
     w_date    = max(len("Date"),          *(len(r[1]) for r in lignes_raw))
     w_montant = max(len("Montant"),       *(len(r[2]) for r in lignes_raw))
@@ -66,33 +66,43 @@ def afficher_tableau_depenses(depenses: list, nom_groupe: str = "") -> None:
     w_desc    = max(len("Description"),   *(len(r[6]) for r in lignes_raw))
     w_statut  = max(len("Statut"),        len("Non soldée"))
 
-    # Adapte la largeur des colonnes flexibles au terminal (retour à la ligne dans la cellule, sans troncature)
+    # Les bénéficiaires et descriptions peuvent être réduits si le terminal est étroit.
+    # Utilise la largeur réelle du terminal, ou 160 colonnes si la sortie n'est pas interactive.
     term_w = shutil.get_terminal_size((140, 24)).columns if sys.stdout.isatty() else 160
+    # Garde une marge pour les bordures et séparateurs ; évite un tableau trop étroit.
     budget_contenu = max(72, term_w - 27)
+    # Ces colonnes gardent leur largeur ; seul l'espace restant est partagé entre bénéficiaires et description.
     largeur_fixes = w_id + w_date + w_montant + w_payeur + w_cat + w_statut
+    # Réserve au moins 20 caractères aux deux colonnes flexibles.
     dispo_flex = max(20, budget_contenu - largeur_fixes)
     if w_benefs + w_desc > dispo_flex:
+        # Si une colonne tient dans la moitié disponible, on réduit seulement l'autre.
         if w_benefs <= dispo_flex // 2:
             w_desc = max(10, dispo_flex - w_benefs)
         elif w_desc <= dispo_flex // 2:
             w_benefs = max(10, dispo_flex - w_desc)
         else:
+            # Sinon, on répartit l'espace au prorata des largeurs initiales.
             ratio = w_benefs / (w_benefs + w_desc)
             w_benefs = max(10, int(dispo_flex * ratio))
             w_desc = max(10, dispo_flex - w_benefs)
 
+    # L'ordre doit rester identique à celui des titres et des cellules affichées plus bas.
     largeurs = [w_id, w_date, w_montant, w_payeur, w_cat, w_benefs, w_desc, w_statut]
     titres = ["ID", "Date", "Montant", "Payeur", "Catégorie", "Bénéficiaires", "Description", "Statut"]
 
     def _ligne_bord(gauche: str, milieu: str, droite: str) -> str:
+        # Dessine une bordure horizontale avec un espace intérieur de chaque côté des cellules.
         segments = ("─" * (w + 2) for w in largeurs)
         return "  " + _c(gauche + milieu.join(segments) + droite, GRIS)
 
     sep_v = _c("│", GRIS)
 
     def _assembler_ligne(cellules: list[str]) -> str:
+        # Assemble les valeurs d'une ligne en les séparant par les bordures verticales.
         return "  " + sep_v + " " + f" {sep_v} ".join(cellules) + " " + sep_v
 
+    # Prépare le résumé affiché au-dessus du tableau.
     total = sum(d.montant for d in depenses)
     nb_non_soldees = sum(1 for d in depenses if not d.soldee)
     resume = (
@@ -101,6 +111,7 @@ def afficher_tableau_depenses(depenses: list, nom_groupe: str = "") -> None:
              f"total : {format_montant(total)})", GRIS)
     )
 
+    # Aligne chaque titre avec la largeur correspondante de sa colonne.
     entete_cells = [
         _titre(f"{titres[0]:<{w_id}}", 45),
         _titre(f"{titres[1]:<{w_date}}", 45),
@@ -112,6 +123,7 @@ def afficher_tableau_depenses(depenses: list, nom_groupe: str = "") -> None:
         _titre(f"{titres[7]:<{w_statut}}", 45),
     ]
 
+    # Les bénéficiaires et descriptions longues occupent plusieurs lignes du tableau.
     lignes_enveloppees = []
     a_multiligne = False
     for id_s, date_s, mont_s, pay_s, cat_s, ben_s, desc_s, stat_s, est_soldee in lignes_raw:
@@ -124,15 +136,18 @@ def afficher_tableau_depenses(depenses: list, nom_groupe: str = "") -> None:
             id_s, date_s, mont_s, pay_s, cat_s, ben_lines, desc_lines, stat_s, est_soldee, hauteur
         ))
 
+    # Affiche le résumé, la bordure supérieure, les titres et la séparation sous l'en-tête.
     print(f"\n{resume}")
     print(_ligne_bord("┌", "┬", "┐"))
     print(_assembler_ligne(entete_cells))
     print(_ligne_bord("├", "┼", "┤"))
     for idx, (id_s, date_s, mont_s, pay_s, cat_s, ben_lines, desc_lines, stat_s, est_soldee, hauteur) in enumerate(lignes_enveloppees):
         for k in range(hauteur):
+            # À chaque ligne, prend le morceau correspondant ou une cellule vide si le texte est fini.
             ben_k = ben_lines[k] if k < len(ben_lines) else ""
             desc_k = desc_lines[k] if k < len(desc_lines) else ""
             if k == 0:
+                # Les autres informations n'apparaissent qu'au début de la dépense.
                 stat_col = _c(f"{stat_s:<{w_statut}}", 41 if est_soldee else 208, gras=True)
                 cells = [
                     _c(f"{id_s:<{w_id}}", 39),
@@ -156,6 +171,7 @@ def afficher_tableau_depenses(depenses: list, nom_groupe: str = "") -> None:
                     " " * w_statut,
                 ]
             print(_assembler_ligne(cells))
+        # Ajoute une séparation entre les dépenses lorsque le tableau comporte du texte sur plusieurs lignes.
         if a_multiligne and idx < len(lignes_enveloppees) - 1:
             print(_ligne_bord("├", "┼", "┤"))
     print(_ligne_bord("└", "┴", "┘"))

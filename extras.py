@@ -56,6 +56,7 @@ _DEMI_BLOCS = " ▏▎▍▌▋▊▉█"
 
 def _c(texte: str, code: int, gras: bool = False) -> str:
     """Colorie un texte (code couleur 256). Sans effet si les couleurs sont désactivées."""
+    # Les couleurs s'activent si le programme est lancé dans un terminal interactif.
     if not COULEUR_ACTIVE:
         return texte
     style = "1;" if gras else ""
@@ -434,8 +435,10 @@ def exporter_bilan_csv(groupe: Groupe, chemin: str = "bilan.csv") -> str:
     soldes = calculer_soldes(groupe)
     virements = regler(soldes)
 
+    #newline="" -->ne touche pas aux retours à la ligne : il laisse le module csv s'en occuper seul
     with open(chemin, "w", newline="", encoding="utf-8-sig") as f:
         writer = csv.writer(f, delimiter=";")
+        #writer.writerow -->ecrit cette ligne en le transformant en style csv
         writer.writerow(["Section", "Membre / Débiteur", "Créditeur",
                          "Montant (millimes)", "Montant formaté"])
         for nom, solde in sorted(soldes.items(), key=lambda x: x[0].casefold()):

@@ -579,7 +579,7 @@ def trier_depenses(
         return sorted(depenses, key=lambda d: (d.montant, d.id), reverse=decroissant)
     raise ValueError("Clé de tri invalide : choisissez 'date' ou 'montant'.")
 
-
+#ici il ya la closure qui est une fonction imbriquée dans une autre fonction, elle permet de créer un filtre pour les dépenses en fonction de différents critères
 def creer_filtre(
     categorie: str | None = None,
     membre: str | None = None,
@@ -693,7 +693,9 @@ def sauvegarder_groupe(groupe: Groupe, chemin: str = "groupe.json") -> None:
             for d in groupe.depenses
         ],
     }
+    #w-->"w" : mode écriture (write). Si le fichier n'existe pas, il est créé. S'il existe déjà, son contenu est effacé et remplacé.
     with open(chemin, "w", encoding="utf-8") as f:
+    #json.dump --> convertit le dictionnaire Python en texte JSON et l'écrit dans le fichier f
         json.dump(data, f, ensure_ascii=False, indent=2)
 
 
@@ -702,7 +704,10 @@ def charger_groupe(chemin: str = "groupe.json") -> Groupe:
 
     Compatible avec les anciens fichiers sans champ « soldee » (→ False).
     """
+    #ouvre le fichier en le cture avec l'encodage UTF-8
+    #with .. as f ferme le fichier a la fin du bloc
     with open(chemin, "r", encoding="utf-8") as f:
+        #transforme le texte JSON en dictionnaire Python
         data = json.load(f)
 
     membres = [Membre(m) for m in data.get("membres", [])]

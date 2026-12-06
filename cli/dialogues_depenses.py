@@ -173,11 +173,12 @@ def dialogue_lister_depenses(groupe: Groupe) -> None:
     print(f"\n  [Groupe : {groupe.nom}] Filtrer les dépenses (laisser vide = pas de filtre) :")
     cat = _redemander(_choisir_categorie, groupe, garder_si_vide=True, est_filtre=True)
     mem = _redemander(_choisir_membre_filtre, groupe)
-    debut = _saisir_date_filtre("Date de début")
-    fin   = _saisir_date_filtre("Date de fin  ")
-    if debut and fin and debut > fin:
-        print("  [!] La date de début doit être avant la date de fin.")
-        return
+    while True:
+        debut = _saisir_date_filtre("Date de début")
+        fin = _saisir_date_filtre("Date de fin  ")
+        if not debut or not fin or debut <= fin:
+            break
+        print("  [!] La date de début doit être avant la date de fin. Réessayez.")
 
     filtre_fn = creer_filtre(categorie=cat, membre=mem, date_debut=debut, date_fin=fin)
     depenses_filtrees = filtrer_depenses(groupe.depenses, filtre_fn)
@@ -185,7 +186,11 @@ def dialogue_lister_depenses(groupe: Groupe) -> None:
 
     # --- Tri ---
     print("\n  Tri : 1=date↓  2=date↑  3=montant↓  4=montant↑  [1]")
-    choix_tri = input("  Votre choix : ").strip() or "1"
+    while True:
+        choix_tri = input("  Votre choix (Entrée = 1) : ").strip() or "1"
+        if choix_tri in ("1", "2", "3", "4"):
+            break
+        print("  [!] Choix invalide : entrez un numéro de 1 à 4.")
     cle, dec = "date", True
     if choix_tri == "2": cle, dec = "date",    False
     elif choix_tri == "3": cle, dec = "montant", True
@@ -296,6 +301,7 @@ def dialogue_exporter(groupe: Groupe) -> None:
         print(f"  ✔ Bilan TXT pour '{groupe.nom}' exporté dans '{chemin}'.")
     else:
         chemin = input("  Nom du fichier [bilan.csv] (extension ajoutée automatiquement) : ").strip() or "bilan.csv"
+        #du module -->pathlib-->transforme le texte en objet Path
         chemin = str(Path(chemin).with_suffix(".csv"))
         exporter_bilan_csv(groupe, chemin)
         print(f"  ✔ Bilan CSV pour '{groupe.nom}' exporté dans '{chemin}'.")

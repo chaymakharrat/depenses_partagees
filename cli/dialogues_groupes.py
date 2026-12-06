@@ -153,8 +153,10 @@ def dialogue_changer_groupe(groupe_actuel: Groupe) -> Groupe:
 
 def dialogue_supprimer_groupe(groupe_actuel: Groupe) -> Groupe:
     """Supprime un groupe enregistré uniquement s'il est vide (0 membre, 0 dépense)."""
+    #crer le path du dossier groupes
     dossier_groupes = os.path.join(REPERTOIRE_COURANT, "groupes")
     os.makedirs(dossier_groupes, exist_ok=True)
+    #C’est utile si vous supprimez un autre groupe ou si vous annulez la suppression, pour que le groupe actif soit sauvegardé avant de continuer.
     sauvegarder_groupe(groupe_actuel, nom_fichier_groupe(groupe_actuel.nom, dossier_groupes))
     sauvegarder_groupe(groupe_actuel, FICHIER_JSON)
 
@@ -185,6 +187,7 @@ def dialogue_supprimer_groupe(groupe_actuel: Groupe) -> Groupe:
         if not est_groupe_vide(g_choisi):
             print(f"  [!] Impossible de supprimer '{g_choisi.nom}' : il n'est pas vide "
                   f"({len(g_choisi.membres)} membre(s), {len(g_choisi.depenses)} dépense(s)).")
+            #passe directement au début de la boucle while, sans exécuter le reste du tour actuel
             continue
 
         conf = input(f"  Confirmer la suppression définitive du groupe vide '{nom_choisi}' ? (o/N) : ").strip().lower()
@@ -195,6 +198,7 @@ def dialogue_supprimer_groupe(groupe_actuel: Groupe) -> Groupe:
         nom_supprime = supprimer_groupe(nom_choisi, dossier_groupes)
         if nom_supprime.casefold() == groupe_actuel.nom.casefold():
             restants = lister_groupes_disponibles(dossier_groupes)
+            #ignore 
             _, chemin_suivant = restants[0]
             nouveau = charger_groupe(chemin_suivant)
             sauvegarder_groupe(nouveau, FICHIER_JSON)

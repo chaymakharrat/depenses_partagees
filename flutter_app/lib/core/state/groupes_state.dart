@@ -49,19 +49,23 @@ class GroupesState extends ChangeNotifier {
       try {
         final raw = await rootBundle.loadString(_assets[i]);
         final g = NomUtils.normaliser(
-            Groupe.fromJson(jsonDecode(raw) as Map<String, dynamic>));
-        _attacher(AppState(
-          id: _nouvelId(),
-          groupe: g,
-          maj: DateTime.now().subtract(Duration(minutes: i)),
-        ));
+          Groupe.fromJson(jsonDecode(raw) as Map<String, dynamic>),
+        );
+        _attacher(
+          AppState(
+            id: _nouvelId(),
+            groupe: g,
+            maj: DateTime.now().subtract(Duration(minutes: i)),
+          ),
+        );
       } catch (_) {}
     }
     await _prefs?.setBool(_cleAmorce, true);
     await _sauver();
   }
 
-  String _nouvelId() => 'g${DateTime.now().microsecondsSinceEpoch}_${_items.length}';
+  String _nouvelId() =>
+      'g${DateTime.now().microsecondsSinceEpoch}_${_items.length}';
 
   void _attacher(AppState s) {
     s.validerNomGroupe = (nom) => valideNom(nom, sauf: s.id);
@@ -76,7 +80,10 @@ class GroupesState extends ChangeNotifier {
 
   Future<void> _sauver() async {
     try {
-      await _prefs?.setString(_cle, jsonEncode(_items.map((s) => s.toJson()).toList()));
+      await _prefs?.setString(
+        _cle,
+        jsonEncode(_items.map((s) => s.toJson()).toList()),
+      );
     } catch (_) {}
   }
 
@@ -84,14 +91,19 @@ class GroupesState extends ChangeNotifier {
   String? valideNom(String nom, {String? sauf}) {
     final n = NomUtils.nettoyer(nom);
     if (n.isEmpty) return 'Le nom du groupe ne peut pas être vide.';
-    final pris = _items.any((g) => g.id != sauf && NomUtils.identiques(g.groupe.nom, n));
+    final pris = _items.any(
+      (g) => g.id != sauf && NomUtils.identiques(g.groupe.nom, n),
+    );
     return pris ? 'Un groupe « $n » existe déjà.' : null;
   }
 
   ({AppState? groupe, String? erreur}) creer(String nom) {
     final err = valideNom(nom);
     if (err != null) return (groupe: null, erreur: err);
-    final s = AppState(id: _nouvelId(), groupe: Groupe(nom: NomUtils.nettoyer(nom)));
+    final s = AppState(
+      id: _nouvelId(),
+      groupe: Groupe(nom: NomUtils.nettoyer(nom)),
+    );
     _attacher(s);
     _surChangement();
     return (groupe: s, erreur: null);
