@@ -206,6 +206,7 @@ def afficher_statistiques(groupe: Groupe, statut: str = "toutes") -> None:
     w_mont_m = max(
         len("Payé"),
         len("Dû"),
+        #! * déplie les résultats du générateur et les transmet comme arguments séparés-->c'est a dire le contenu
         *(len(format_montant(m)) for _, m in ordre_m),
         *(len(format_montant(s["du"].get(n, 0))) for n, _ in ordre_m),
     )
